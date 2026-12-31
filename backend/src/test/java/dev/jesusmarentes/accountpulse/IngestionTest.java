@@ -82,6 +82,24 @@ class IngestionTest extends IntegrationTest {
 	}
 
 	@Test
+	void whatTheDatabaseCannotStoreIsRejectedBeforeAcceptingIt() throws Exception {
+		UUID ws = workspace("unstorable");
+		String good = event(UUID.randomUUID(), NOW, "acme", "u1", "login");
+		String[] bad = { "{\"a\":1e400}", "{\"a\":1e200000}", "{\"a\":-1e999999999}", "{\"a\":\"\\ud800\"}" };
+		List<String> events = new ArrayList<>(List.of(good));
+		for (String properties : bad) {
+			events.add("""
+					{"event_id":"%s","occurred_at":"%s","account_id":"acme","user_id":"u1","name":"login","properties":%s}"""
+					.formatted(UUID.randomUUID(), NOW, properties));
+		}
+		events.add(event(UUID.randomUUID(), NOW, "acme", "u\\ud83d", "login"));
+		var response = post(key(ws, "ingestion"), batch(events));
+		assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
+		assertThat(response.body()).startsWith("{\"accepted\":1,");
+		await(() -> events(ws) == 1);
+	}
+
+	@Test
 	void theDateWindowDependsOnTheKey() throws Exception {
 		UUID ws = workspace("windows");
 		String ingestion = key(ws, "ingestion");
