@@ -1,0 +1,88 @@
+duration: 796.960 ms  plan:
+	Query Text: WITH activity AS (
+	    SELECT account_id,
+	           count(DISTINCT user_id) FILTER (WHERE day >= $1) AS active,
+	           count(DISTINCT user_id) FILTER (WHERE day < $2) AS previous
+	    FROM daily_activity
+	    WHERE workspace_id = $3 AND day BETWEEN $4 AND $5
+	    GROUP BY account_id
+	), rows AS (
+	    SELECT a.account_id, coalesce(a.name, a.account_id) AS name, a.first_active_at, a.last_active_at,
+	           coalesce(active, 0) AS active, coalesce(previous, 0) AS previous,
+	           coalesce(previous >= 3 AND (previous - active) * 10 >= previous * 3, false) AS declining
+	    FROM accounts a LEFT JOIN activity USING (account_id)
+	    WHERE a.workspace_id = $6
+	)
+	SELECT count(DISTINCT user_id) FILTER (WHERE day >= $7) AS active,
+	       count(DISTINCT user_id) FILTER (WHERE day < $8) AS previous,
+	       coalesce(sum(events) FILTER (WHERE day >= $9), 0) AS events,
+	       coalesce(sum(events) FILTER (WHERE day < $10), 0) AS previous_events,
+	       (SELECT count(*) FROM rows) AS accounts,
+	       (SELECT count(*) FROM rows WHERE declining) AS declining
+	FROM daily_activity
+	WHERE workspace_id = $11 AND day BETWEEN $12 AND $13
+	Query Parameters: $1 = '2026-12-03', $2 = '2026-12-03', $3 = 'a996e328-fa3e-49bd-857b-800998a35e12', $4 = '2026-11-05', $5 = '2026-12-30', $6 = 'a996e328-fa3e-49bd-857b-800998a35e12', $7 = '2026-12-03', $8 = '2026-12-03', $9 = '2026-12-03', $10 = '2026-12-03', $11 = 'a996e328-fa3e-49bd-857b-800998a35e12', $12 = '2026-11-05', $13 = '2026-12-30'
+	Aggregate  (cost=15050.02..15050.03 rows=1 width=96) (actual rows=1.00 loops=1)
+	  Buffers: shared hit=14985, temp read=2453 written=2461
+	  CTE rows
+	    ->  Result  (cost=778.44..877.15 rows=500 width=76) (actual rows=500.00 loops=1)
+	          One-Time Filter: ((InitPlan 1).col1 = $6)
+	          Buffers: shared hit=3669, temp read=1292 written=1296
+	          InitPlan 1
+	            ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	          ->  Hash Right Join  (cost=778.42..870.88 rows=500 width=75) (actual rows=500.00 loops=1)
+	                Hash Cond: (daily_activity_1.account_id = a.account_id)
+	                Buffers: shared hit=3669, temp read=1292 written=1296
+	                ->  GroupAggregate  (cost=749.67..835.80 rows=500 width=27) (actual rows=500.00 loops=1)
+	                      Group Key: daily_activity_1.account_id
+	                      Buffers: shared hit=3659, temp read=1292 written=1296
+	                      InitPlan 2
+	                        ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	                      ->  Sort  (cost=749.65..763.17 rows=5409 width=26) (actual rows=278735.00 loops=1)
+	                            Sort Key: daily_activity_1.account_id, daily_activity_1.user_id
+	                            Sort Method: external merge  Disk: 10336kB
+	                            Buffers: shared hit=3659, temp read=1292 written=1296
+	                            ->  Result  (cost=0.56..414.26 rows=5409 width=26) (actual rows=278735.00 loops=1)
+	                                  One-Time Filter: ((InitPlan 2).col1 = $3)
+	                                  Buffers: shared hit=3659
+	                                  ->  Index Only Scan using daily_activity_pkey on daily_activity daily_activity_1  (cost=0.56..414.26 rows=5409 width=26) (actual rows=278735.00 loops=1)
+	                                        Index Cond: ((workspace_id = $3) AND (day >= $4) AND (day <= $5))
+	                                        Heap Fetches: 0
+	                                        Index Searches: 1
+	                                        Buffers: shared hit=3659
+	                ->  Hash  (cost=22.50..22.50 rows=500 width=59) (actual rows=500.00 loops=1)
+	                      Buckets: 1024  Batches: 1  Memory Usage: 40kB
+	                      Buffers: shared hit=10
+	                      ->  Seq Scan on accounts a  (cost=0.00..22.50 rows=500 width=59) (actual rows=500.00 loops=1)
+	                            Filter: (workspace_id = $6)
+	                            Rows Removed by Filter: 500
+	                            Buffers: shared hit=10
+	  InitPlan 4
+	    ->  Aggregate  (cost=11.25..11.26 rows=1 width=8) (actual rows=1.00 loops=1)
+	          Buffers: shared hit=3669, temp read=1292 written=1296
+	          ->  CTE Scan on rows  (cost=0.00..10.00 rows=500 width=0) (actual rows=500.00 loops=1)
+	                Storage: Memory  Maximum Storage: 59kB
+	                Buffers: shared hit=3669, temp read=1292 written=1296
+	  InitPlan 5
+	    ->  Aggregate  (cost=10.62..10.63 rows=1 width=8) (actual rows=1.00 loops=1)
+	          ->  CTE Scan on rows rows_1  (cost=0.00..10.00 rows=250 width=0) (actual rows=0.00 loops=1)
+	                Filter: declining
+	                Rows Removed by Filter: 500
+	                Storage: Memory  Maximum Storage: 59kB
+	  InitPlan 6
+	    ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	  ->  Sort  (cost=14029.25..14042.77 rows=5409 width=23) (actual rows=278735.00 loops=1)
+	        Sort Key: daily_activity.user_id
+	        Sort Method: external merge  Disk: 9288kB
+	        Buffers: shared hit=11316, temp read=1161 written=1165
+	        ->  Result  (cost=361.52..13693.86 rows=5409 width=23) (actual rows=278735.00 loops=1)
+	              One-Time Filter: ((InitPlan 6).col1 = $11)
+	              Buffers: shared hit=11316
+	              ->  Bitmap Heap Scan on daily_activity  (cost=361.52..13693.86 rows=5409 width=23) (actual rows=278735.00 loops=1)
+	                    Recheck Cond: ((workspace_id = $11) AND (day >= $12) AND (day <= $13))
+	                    Heap Blocks: exact=7658
+	                    Buffers: shared hit=11316
+	                    ->  Bitmap Index Scan on daily_activity_pkey  (cost=0.00..360.17 rows=5409 width=0) (actual rows=278735.00 loops=1)
+	                          Index Cond: ((workspace_id = $11) AND (day >= $12) AND (day <= $13))
+	                          Index Searches: 1
+	                          Buffers: shared hit=3658

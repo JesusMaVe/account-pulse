@@ -1,0 +1,43 @@
+duration: 789.186 ms  plan:
+	Query Text: SELECT d::date AS day, coalesce(sum(a.events), 0) AS events, count(DISTINCT a.user_id) AS active
+	FROM generate_series($1::timestamp, $2::timestamp, interval '1 day') d
+	LEFT JOIN daily_activity a ON a.day = d::date AND a.workspace_id = $3
+	     AND a.day BETWEEN $4 AND $5
+	     AND ($6::text IS NULL OR a.event_name = $7)
+	     AND ($8::text IS NULL OR a.account_id = $9)
+	GROUP BY 1 ORDER BY 1
+	Query Parameters: $1 = '2026-10-02', $2 = '2026-12-30', $3 = 'a996e328-fa3e-49bd-857b-800998a35e12', $4 = '2026-10-02', $5 = '2026-12-30', $6 = NULL, $7 = NULL, $8 = NULL, $9 = NULL
+	GroupAggregate  (cost=13779.60..13828.36 rows=200 width=44) (actual rows=90.00 loops=1)
+	  Group Key: ((d.d)::date)
+	  Buffers: shared hit=13549, temp read=4166 written=4173
+	  InitPlan 1
+	    ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	  ->  Incremental Sort  (cost=13779.58..13817.84 rows=1000 width=23) (actual rows=447595.00 loops=1)
+	        Sort Key: ((d.d)::date), a.user_id
+	        Presorted Key: ((d.d)::date)
+	        Full-sort Groups: 90  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+	        Pre-sorted Groups: 90  Sort Method: quicksort  Average Memory: 432kB  Peak Memory: 435kB
+	        Buffers: shared hit=13549, temp read=4166 written=4173
+	        ->  Merge Left Join  (cost=13779.47..13789.73 rows=1000 width=23) (actual rows=447595.00 loops=1)
+	              Merge Cond: (((d.d)::date) = a.day)
+	              Buffers: shared hit=13549, temp read=4166 written=4173
+	              ->  Sort  (cost=59.84..62.34 rows=1000 width=8) (actual rows=90.00 loops=1)
+	                    Sort Key: ((d.d)::date)
+	                    Sort Method: quicksort  Memory: 27kB
+	                    ->  Function Scan on generate_series d  (cost=0.01..10.01 rows=1000 width=8) (actual rows=90.00 loops=1)
+	              ->  Sort  (cost=13719.63..13719.64 rows=6 width=23) (actual rows=447595.00 loops=1)
+	                    Sort Key: a.day
+	                    Sort Method: external sort  Disk: 16680kB
+	                    Buffers: shared hit=13549, temp read=4166 written=4173
+	                    ->  Result  (cost=360.17..13719.55 rows=6 width=23) (actual rows=447595.00 loops=1)
+	                          One-Time Filter: ((InitPlan 1).col1 = $3)
+	                          Buffers: shared hit=13549
+	                          ->  Bitmap Heap Scan on daily_activity a  (cost=360.17..13719.55 rows=6 width=23) (actual rows=447595.00 loops=1)
+	                                Recheck Cond: ((workspace_id = $3) AND (day >= $4) AND (day <= $5))
+	                                Filter: ((($6 IS NULL) OR (event_name = $7)) AND (($8 IS NULL) OR (account_id = $9)))
+	                                Heap Blocks: exact=7658
+	                                Buffers: shared hit=13549
+	                                ->  Bitmap Index Scan on daily_activity_pkey  (cost=0.00..360.17 rows=5409 width=0) (actual rows=447595.00 loops=1)
+	                                      Index Cond: ((workspace_id = $3) AND (day >= $4) AND (day <= $5))
+	                                      Index Searches: 1
+	                                      Buffers: shared hit=5891

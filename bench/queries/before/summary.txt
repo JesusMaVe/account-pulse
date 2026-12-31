@@ -1,0 +1,12 @@
+events: 2200000
+rollup rows: 2163425
+size of events: 420 MB
+size of rollups: 468 MB
+overview               869 ms
+accounts               394 ms
+account                 56 ms
+trends                 906 ms
+trends-one-account      15 ms
+funnel-by-account      692 ms
+funnel-by-user        1189 ms
+retention                6 ms

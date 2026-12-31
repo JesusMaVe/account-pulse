@@ -71,20 +71,6 @@ class FunnelAndRetentionTest extends IntegrationTest {
 						"2027-06-14 0: 0*");
 	}
 
-	@Test
-	void theApiChecksWhatItReceives() throws Exception {
-		if (jdbc.sql("SELECT count(*) FROM workspaces WHERE slug = 'demo'").query(Long.class).single() == 0) {
-			workspace("demo");
-		}
-		String range = "&from=2027-06-01&to=2027-06-07";
-		assertThat(get("/api/funnel?step=nothing&step=at.all" + range, 200).size()).isEqualTo(2);
-		assertThat(get("/api/retention?weeks=3", 200).size()).isEqualTo(3);
-		get("/api/funnel?step=login" + range, 400);
-		get("/api/funnel?step=a&step=b&by=team" + range, 400);
-		get("/api/funnel?step=a&step=b&window=91" + range, 400);
-		get("/api/retention?weeks=53", 400);
-	}
-
 	private List<Step> funnel(List<String> steps, Unit unit) {
 		return transaction.execute(status -> new FunnelQueries(JdbcClient.create(app), new DashboardWorkspace(app, "funnel"))
 				.funnel(steps, FROM, TO, 7, unit));

@@ -1,0 +1,61 @@
+duration: 705.421 ms  plan:
+	Query Text: SELECT count(DISTINCT account_id) FILTER (WHERE start1 IS NOT NULL), count(DISTINCT account_id) FILTER (WHERE start2 IS NOT NULL), count(DISTINCT account_id) FILTER (WHERE start3 IS NOT NULL) FROM (SELECT *, CASE WHEN name = $1 AND occurred_at <= previous3 + make_interval(days => $2)
+	               THEN previous3 END AS start3
+	FROM (SELECT *, max(start2) OVER (PARTITION BY account_id ORDER BY occurred_at
+	                 GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous3
+	      FROM (SELECT *, CASE WHEN name = $3 AND occurred_at <= previous2 + make_interval(days => $4)
+	               THEN previous2 END AS start2
+	FROM (SELECT *, max(start1) OVER (PARTITION BY account_id ORDER BY occurred_at
+	                 GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous2
+	      FROM (SELECT account_id, user_id, name, occurred_at,
+	       CASE WHEN name = $5 AND occurred_at < $6 THEN occurred_at END AS start1
+	FROM events
+	WHERE workspace_id = $7 AND name IN ($8, $9, $10)
+	  AND occurred_at >= $11 AND occurred_at < $12::timestamptz + make_interval(days => $13)) s1) p2) s2) p3) attempts
+	Query Parameters: $1 = 'report.exported', $2 = '7', $3 = 'note.created', $4 = '7', $5 = 'session.started', $6 = '2026-12-31 00:00:00+00', $7 = 'a996e328-fa3e-49bd-857b-800998a35e12', $8 = 'session.started', $9 = 'note.created', $10 = 'report.exported', $11 = '2026-10-02 00:00:00+00', $12 = '2026-12-31 00:00:00+00', $13 = '7'
+	Aggregate  (cost=80022.44..80022.45 rows=1 width=24) (actual rows=1.00 loops=1)
+	  Buffers: shared hit=7706, temp read=1643 written=1644
+	  ->  WindowAgg  (cost=53343.90..73181.77 rows=273627 width=97) (actual rows=274095.00 loops=1)
+	        Window: w1 AS (PARTITION BY p2.account_id ORDER BY p2.occurred_at GROUPS BETWEEN UNBOUNDED PRECEDING AND '1'::bigint PRECEDING)
+	        Storage: Memory  Maximum Storage: 17kB
+	        Buffers: shared hit=7706, temp read=1643 written=1644
+	        ->  Subquery Scan on p2  (cost=53343.84..64288.89 rows=273627 width=49) (actual rows=274095.00 loops=1)
+	              Buffers: shared hit=7706, temp read=1643 written=1644
+	              ->  WindowAgg  (cost=53343.84..61552.62 rows=273627 width=81) (actual rows=274095.00 loops=1)
+	                    Window: w1 AS (PARTITION BY events.account_id ORDER BY events.occurred_at GROUPS BETWEEN UNBOUNDED PRECEDING AND '1'::bigint PRECEDING)
+	                    Storage: Memory  Maximum Storage: 17kB
+	                    Buffers: shared hit=7706, temp read=1643 written=1644
+	                    InitPlan 1
+	                      ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	                    ->  Sort  (cost=53343.79..54027.86 rows=273627 width=33) (actual rows=274095.00 loops=1)
+	                          Sort Key: events.account_id, events.occurred_at
+	                          Sort Method: external merge  Disk: 13144kB
+	                          Buffers: shared hit=7706, temp read=1643 written=1644
+	                          ->  Append  (cost=0.00..21149.74 rows=273627 width=33) (actual rows=274095.00 loops=1)
+	                                Buffers: shared hit=7706
+	                                Subplans Removed: 1
+	                                ->  Result  (cost=0.00..6720.22 rows=90379 width=33) (actual rows=91002.00 loops=1)
+	                                      One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                                      Buffers: shared hit=2618
+	                                      ->  Seq Scan on events_2026_10 events_1  (cost=0.00..6720.22 rows=90379 width=33) (actual rows=91002.00 loops=1)
+	                                            Filter: ((occurred_at >= '2026-10-02 00:00:00+00'::timestamp with time zone) AND (workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (name = ANY ('{session.started,note.created,report.exported}'::text[])) AND (occurred_at < ('2026-12-31 00:00:00+00'::timestamp with time zone + '7 days'::interval)))
+	                                            Rows Removed by Filter: 81723
+	                                            Buffers: shared hit=2618
+	                                ->  Result  (cost=0.00..6496.71 rows=91137 width=33) (actual rows=91032.00 loops=1)
+	                                      One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                                      Buffers: shared hit=2531
+	                                      ->  Seq Scan on events_2026_11 events_2  (cost=0.00..6496.71 rows=91137 width=33) (actual rows=91032.00 loops=1)
+	                                            Filter: ((occurred_at >= '2026-10-02 00:00:00+00'::timestamp with time zone) AND (workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (name = ANY ('{session.started,note.created,report.exported}'::text[])) AND (occurred_at < ('2026-12-31 00:00:00+00'::timestamp with time zone + '7 days'::interval)))
+	                                            Rows Removed by Filter: 75945
+	                                            Buffers: shared hit=2531
+	                                ->  Result  (cost=0.00..6564.67 rows=92109 width=33) (actual rows=92061.00 loops=1)
+	                                      One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                                      Buffers: shared hit=2557
+	                                      ->  Seq Scan on events_2026_12 events_3  (cost=0.00..6564.67 rows=92109 width=34) (actual rows=92061.00 loops=1)
+	                                            Filter: ((occurred_at >= '2026-10-02 00:00:00+00'::timestamp with time zone) AND (workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (name = ANY ('{session.started,note.created,report.exported}'::text[])) AND (occurred_at < ('2026-12-31 00:00:00+00'::timestamp with time zone + '7 days'::interval)))
+	                                            Rows Removed by Filter: 76683
+	                                            Buffers: shared hit=2557
+	                                ->  Result  (cost=0.00..0.00 rows=1 width=33) (actual rows=0.00 loops=1)
+	                                      One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                                      ->  Seq Scan on events_2027_01 events_4  (cost=0.00..0.00 rows=1 width=72) (actual rows=0.00 loops=1)
+	                                            Filter: ((occurred_at >= '2026-10-02 00:00:00+00'::timestamp with time zone) AND (workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (name = ANY ('{session.started,note.created,report.exported}'::text[])) AND (occurred_at < ('2026-12-31 00:00:00+00'::timestamp with time zone + '7 days'::interval)))
