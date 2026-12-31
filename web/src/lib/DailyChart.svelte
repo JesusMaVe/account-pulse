@@ -1,0 +1,126 @@
+<script lang="ts">
+  import type { Day } from './api'
+  import { formatDate, formatDay, formatNumber, plural } from './format'
+
+  let { title, days, measure, unit, split = undefined }: {
+    title: string
+    days: Day[]
+    measure: 'events' | 'activeUsers'
+    unit: string
+    /** First day of the current period, to separate it from the previous one. */
+    split?: string
+  } = $props()
+
+  const HEIGHT = 200
+  const TOP = 24
+  const BOTTOM = 26
+  const LEFT = 44
+  const RIGHT = 10
+  let width = $state(600)
+  let hovered = $state<number | null>(null)
+
+  const values = $derived(days.map((d) => d[measure]))
+  const step = $derived(niceStep(Math.max(1, ...values)))
+  const top = $derived(Math.max(step, Math.ceil(Math.max(...values) / step) * step))
+  const ticks = $derived(Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step))
+  const x = (i: number) => LEFT + (days.length < 2 ? 0.5 : i / (days.length - 1)) * (width - LEFT - RIGHT)
+  const y = (value: number) => TOP + (1 - value / top) * (HEIGHT - TOP - BOTTOM)
+  const line = $derived(values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(''))
+  const area = $derived(`${line}L${x(days.length - 1)},${y(0)}L${x(0)},${y(0)}Z`)
+  const splitAt = $derived(split ? days.findIndex((d) => d.day === split) : -1)
+  const labels = $derived.by(() => {
+    const count = Math.min(days.length, Math.max(2, Math.floor((width - LEFT) / 110)))
+    return Array.from({ length: count }, (_, i) => (count < 2 ? 0 : Math.round((i * (days.length - 1)) / (count - 1))))
+  })
+
+  function niceStep(max: number) {
+    const rough = max / 4
+    const power = 10 ** Math.floor(Math.log10(rough))
+    return Math.max(1, [1, 2, 5, 10].map((n) => n * power).find((n) => n >= rough)!)
+  }
+
+  function point(event: PointerEvent) {
+    const { left } = (event.currentTarget as Element).getBoundingClientRect()
+    const ratio = (event.clientX - left - LEFT) / (width - LEFT - RIGHT)
+    hovered = Math.min(days.length - 1, Math.max(0, Math.round(ratio * (days.length - 1))))
+  }
+
+  function move(event: KeyboardEvent) {
+    const last = days.length - 1
+    const next = { ArrowLeft: (hovered ?? days.length) - 1, ArrowRight: (hovered ?? -1) + 1, Home: 0, End: last }[event.key]
+    if (event.key === 'Escape') hovered = null
+    if (next === undefined) return
+    event.preventDefault()
+    hovered = Math.min(last, Math.max(0, next))
+  }
+</script>
+
+<figure>
+  <figcaption><h2>{title}</h2></figcaption>
+  <div class="plot" bind:clientWidth={width}>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <svg {width} height={HEIGHT} role="img" tabindex="0"
+      aria-label="{title}, {formatDate(days[0].day)} to {formatDate(days[days.length - 1].day)}. Use the arrow keys to read each day."
+      onpointermove={point} onpointerdown={point} onpointerleave={() => (hovered = null)} onkeydown={move} onblur={() => (hovered = null)}>
+      {#each ticks as tick}
+        <line x1={LEFT} x2={width - RIGHT} y1={y(tick)} y2={y(tick)} class={tick === 0 ? 'axis' : 'grid'} />
+        <text x={LEFT - 8} y={y(tick)} dy="0.32em" text-anchor="end">{formatNumber(tick)}</text>
+      {/each}
+      {#each labels as i, n}
+        <text x={x(i)} y={HEIGHT - 6} text-anchor={days.length < 2 ? 'middle' : n === 0 ? 'start' : n === labels.length - 1 ? 'end' : 'middle'}>{formatDay(days[i].day)}</text>
+      {/each}
+      {#if splitAt > 0}
+        {const at = $derived((x(splitAt - 1) + x(splitAt)) / 2)}
+        <line x1={at} x2={at} y1={6} y2={y(0)} class="axis" />
+        <text x={at - 8} y={14} text-anchor="end">Previous 28 days</text>
+        <text x={at + 8} y={14}>Latest 28 days</text>
+      {/if}
+      <path d={area} class="area" />
+      <path d={line} class="line" />
+      {#if days.length === 1}<circle cx={x(0)} cy={y(values[0])} r="4" />{/if}
+      {#if hovered !== null && days[hovered]}
+        <line x1={x(hovered)} x2={x(hovered)} y1={TOP} y2={y(0)} class="axis" />
+        <circle cx={x(hovered)} cy={y(values[hovered])} r="5" />
+      {/if}
+    </svg>
+    {#if hovered !== null && days[hovered]}
+      <div class="tip" role="status" style:left="{Math.min(Math.max(x(hovered), 70), width - 70)}px">
+        <strong>{plural(values[hovered], unit)}</strong>
+        <span>{formatDate(days[hovered].day)}</span>
+      </div>
+    {/if}
+  </div>
+  <details>
+    <summary>View as table</summary>
+    <div class="table">
+      <table>
+        <thead><tr><th>Day (UTC)</th><th class="num">{title}</th></tr></thead>
+        <tbody>
+          {#each days as day}
+            <tr><td>{formatDate(day.day)}</td><td class="num">{formatNumber(day[measure])}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</figure>
+
+<style>
+  figure { margin: 0; min-width: 0; }
+  .plot { position: relative; margin-top: 0.5rem; }
+  svg { display: block; touch-action: pan-y; }
+  text { fill: var(--ink-2); font-size: 12px; }
+  .grid { stroke: var(--line); }
+  .axis { stroke: var(--axis); }
+  .area { fill: var(--series); opacity: 0.1; }
+  .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  circle { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
+  .tip {
+    position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+    display: flex; flex-direction: column; padding: 0.35rem 0.7rem; border-radius: 8px;
+    background: var(--ink); color: var(--surface); font-size: 0.8125rem; line-height: 1.35;
+  }
+  details { font-size: 0.875rem; margin-top: 0.5rem; }
+  summary { color: var(--ink-2); cursor: pointer; width: fit-content; }
+  .table { max-height: 16rem; overflow-y: auto; }
+</style>
