@@ -1,0 +1,70 @@
+spring:
+  application.name: account-pulse
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/accountpulse}
+    username: ${DATABASE_USER:accountpulse}
+    password: ${DATABASE_PASSWORD:accountpulse}
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 3000
+      data-source-properties:
+        # A hung connection must fail so that the worker can retry.
+        socketTimeout: 30
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        linger.ms: 5
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+        max.block.ms: 3000
+    consumer:
+      group-id: account-pulse-worker
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 500
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      type: batch
+      ack-mode: batch
+  # Browsers check for a new dashboard on each visit instead of keeping the old one after a deployment.
+  web.resources.cache.cachecontrol.no-cache: true
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.probes.enabled: true
+
+accountpulse:
+  # The only workspace the dashboard shows until there is a login (#23).
+  dashboard-workspace: ${DASHBOARD_WORKSPACE:demo}
+  key-cache-ttl: 30s
+  kafka-ack-timeout: 8s
+  retry-initial: 1s
+  retry-max: 30s
+  worker-concurrency: 2
+  partitions: 3
+
+---
+spring:
+  config.activate.on-profile: worker
+server:
+  port: ${PORT:8081}
+
+---
+# One-off commands: see AdminRunner.
+spring:
+  config.activate.on-profile: admin
+  main:
+    web-application-type: none
+    banner-mode: "off"
+  # Rebuilding rollups can take longer than a normal query.
+  datasource.hikari.data-source-properties.socketTimeout: 0
+logging.level.root: WARN

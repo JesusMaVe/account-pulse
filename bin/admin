@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs an administration command against the database in DATABASE_URL (the local one by default).
+# Example: bin/admin create-workspace demo "Fieldnote (simulated data)"
+set -e
+jar="$(dirname "$0")/../backend/target/account-pulse.jar"
+[ -f "$jar" ] || { echo "Build the backend first: cd backend && ./mvnw package" >&2; exit 1; }
+exec java -jar "$jar" --spring.profiles.active=admin "$@"
