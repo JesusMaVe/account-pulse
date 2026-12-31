@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  auto_review:
+    enabled: true
+    drafts: false
+    # CI is what tells whether an update works.
+    ignore_usernames: ["dependabot[bot]"]
+  path_filters:
+    # Written by others and copied here by their installers.
+    - "!web/.agents/**"
+    - "!backend/mvnw"
+    - "!backend/mvnw.cmd"
+  path_instructions:
+    - path: "**"
+      instructions: Use the terms of GLOSSARY.md, and check that changes agree with the decisions in docs/adr.
+    - path: backend/src/main/**
+      instructions: >-
+        No acknowledged event may be lost: the API returns 202 only after Kafka acknowledges, and the worker commits
+        offsets only after its database transaction. There is no login yet, so the dashboard's workspace comes from
+        the server's configuration and never from the request.
+    - path: backend/src/main/resources/db/migration/**
+      instructions: Migrations that already exist must not change. A change to the schema needs a new file.
+    - path: web/src/**
+      instructions: >-
+        Controls come from ui-sdk and need an accessible name. Red and green only mean that something fell or grew.
+        Days are UTC.
