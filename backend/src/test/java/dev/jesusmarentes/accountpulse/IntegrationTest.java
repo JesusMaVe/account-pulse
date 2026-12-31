@@ -25,6 +25,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -62,11 +63,17 @@ abstract class IntegrationTest {
 		}
 	}
 
-	@Autowired
+	/** Connects as the owner, to see every workspace. The application's own connections cannot. */
 	JdbcClient jdbc;
 	@LocalServerPort
 	int port;
 	final HttpClient http = HttpClient.newHttpClient();
+
+	@Autowired
+	void connectAsOwner(PostgreSQLContainer container) {
+		jdbc = JdbcClient.create(new DriverManagerDataSource(container.getJdbcUrl(), container.getUsername(),
+				container.getPassword()));
+	}
 
 	UUID workspace(String slug) {
 		return jdbc.sql("INSERT INTO workspaces (slug, name) VALUES (?, ?) RETURNING id").param(slug).param(slug)

@@ -7,9 +7,16 @@ spring:
     hikari:
       maximum-pool-size: 5
       connection-timeout: 3000
+      # Row Level Security does not apply to the owner of the tables, which is the user that connects.
+      connection-init-sql: SET ROLE accountpulse_app
       data-source-properties:
         # A hung connection must fail so that the worker can retry.
         socketTimeout: 30
+  # Migrations need the owner, so they use their own connection.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -68,6 +75,9 @@ spring:
   main:
     web-application-type: none
     banner-mode: "off"
-  # Rebuilding rollups can take longer than a normal query.
-  datasource.hikari.data-source-properties.socketTimeout: 0
+  datasource.hikari:
+    # Commands act on every workspace, as the owner.
+    connection-init-sql: RESET ROLE
+    # Rebuilding rollups can take longer than a normal query.
+    data-source-properties.socketTimeout: 0
 logging.level.root: WARN
