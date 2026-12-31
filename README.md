@@ -5,6 +5,7 @@ Account-centric product analytics for B2B SaaS. It shows how whole customer comp
 ```
 SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──> API ──> dashboard
                    │        └─ events.dlt (invalid messages)
+                   ├─ Redis (rate limit)
                    └─ 202 only after Kafka acknowledges
 ```
 
@@ -12,6 +13,7 @@ SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──
 |---|---|
 | `backend/` | Java 17 and Spring Boot. One codebase that starts as `api`, `worker` or `admin` depending on the profile |
 | `web/` | Svelte 5 dashboard with [ui-sdk](https://ui-sdk.dev) components, served by the API as static files |
+| `sdk/` | [TypeScript SDK](sdk/README.md) to send events from a web page |
 | `simulator/` | Generates the activity of a fictional SaaS and sends it through the API |
 | `infra/` | Docker Compose for the local environment |
 | `docs/` | [Ingestion](docs/ingestion.md), [deployment](docs/deployment.md) and [decisions](docs/adr) |
@@ -45,7 +47,7 @@ curl -i http://localhost:8080/v1/events \
 
 ## Develop
 
-This needs Java 17. Start only PostgreSQL and Kafka, and run each part from its folder:
+This needs Java 17. Start only PostgreSQL, Kafka and Redis, and run each part from its folder:
 
 ```sh
 docker compose -f infra/compose.yaml up -d --wait
@@ -56,8 +58,9 @@ cd web && npm install && npm run dev                                     # port 
 
 | Check | Command |
 |---|---|
-| Backend, against real PostgreSQL and Kafka | `cd backend && ./mvnw verify` |
+| Backend, against real PostgreSQL, Kafka and Redis | `cd backend && ./mvnw verify` |
 | Dashboard | `cd web && npm run check && npm test && npm run build` |
+| SDK | `cd sdk && npm ci && npm run check && npm test && npm run build` |
 | Simulator | `cd simulator && npm test` |
 
 `bin/admin` runs the administration commands without Docker, after `./mvnw package`.
