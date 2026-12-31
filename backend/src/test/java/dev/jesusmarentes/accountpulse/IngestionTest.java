@@ -198,7 +198,6 @@ class IngestionTest extends IntegrationTest {
 			try {
 				admin.createStatement().execute(
 						"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '" + database + "'");
-				// Published straight to Kafka, because the API needs PostgreSQL once its key cache expires.
 				for (int i = 1; i <= 20; i++) {
 					kafka.send(CommonConfig.RAW_TOPIC, ws + ":u" + i,
 							new EventMessage(ws, newEvent("acme", "u" + i, "login", NOW)).toBytes()).get();
@@ -208,6 +207,14 @@ class IngestionTest extends IntegrationTest {
 				assertThat(response.headers().firstValue("Retry-After")).isPresent();
 				// Longer than the 10 immediate attempts after which Spring Kafka would skip the messages by default.
 				Thread.sleep(8000);
+				// The key left the cache long ago, but nobody can revoke it during an outage.
+				assertThat(post(key, batch(event(UUID.randomUUID(), NOW, "acme", "u21", "login"))).statusCode()).isEqualTo(202);
+				// Unknown keys must not queue up, each one waiting for its turn to fail.
+				long start = System.nanoTime();
+				for (int i = 0; i < 10; i++) {
+					assertThat(post("pub_unknown_" + i, batch("{}")).statusCode()).isEqualTo(503);
+				}
+				assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
 			}
 			finally {
 				admin.createStatement().execute("ALTER DATABASE \"" + database + "\" ALLOW_CONNECTIONS true");
@@ -215,13 +222,15 @@ class IngestionTest extends IntegrationTest {
 		}
 		await(() -> {
 			try {
-				return events(ws) == 21;
+				return events(ws) == 22;
 			}
 			catch (org.springframework.dao.DataAccessException e) {
 				return false;
 			}
 		});
 		assertThat(deadLetters()).isEqualTo(deadLettersBefore);
+		// The API asks PostgreSQL again by itself.
+		await(() -> post("pub_unknown", batch("{}")).statusCode() == 401);
 	}
 
 	private long deadLetters() {
