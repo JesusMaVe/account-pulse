@@ -1,13 +1,49 @@
 # account-pulse
 
-Account-centric product analytics for B2B SaaS. It shows how whole customer companies use a product, and which ones are losing end users.
+[Español](README.es.md)
 
+When a company stops using your product, you often find out when it cancels. account-pulse shows it earlier: it measures how whole customer companies use a B2B product, and which ones are losing end users.
+
+![The accounts of a workspace, with those that lost the most end users first](docs/images/accounts.png)
+
+> The demo data is simulated. "Fieldnote" and its customers do not exist.
+
+It also has trends, weekly retention, and funnels in which different people of the same company can complete each step:
+
+![A funnel with four steps, counted by end user](docs/images/funnel.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  sdk[SDK or server] -->|events| api[API]
+  api -->|202 once acknowledged| kafka[(Kafka)]
+  kafka --> worker[Worker]
+  worker -->|one transaction| pg[(PostgreSQL)]
+  worker -.->|invalid messages| dlt[(Dead-letter topic)]
+  pg --> api
+  redis[(Redis)] <-->|rate limit, cached answers| api
+  api --> dashboard[Dashboard]
 ```
-SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──> API ──> dashboard
-                   │        └─ events.dlt (invalid messages)
-                   ├─ Redis (rate limit, cached answers)
-                   └─ 202 only after Kafka acknowledges
-```
+
+- **An accepted event is not lost, and counts once.** The API answers only when Kafka has it, and the database drops the copies.
+- **A workspace never sees another.** PostgreSQL enforces it, besides each query.
+- **Kafka has a single node, so losing its disk loses the events that were not stored yet.** This is a deliberate limit of the demo.
+
+## Measured results
+
+On a MacBook Air (M1, 8 GB) with everything running on it. They are not the capacity of the public demo.
+
+| | |
+|---|---|
+| Events stored, sustained | [12,500 per second](bench/capacity/README.md), with a p95 of 19 ms |
+| First limit | PostgreSQL, from about 15,000 per second |
+| Killing the worker, Redis, Kafka, PostgreSQL or the API under load | [0 accepted events lost, 0 counted twice](bench/failures/README.md) |
+| Overview with 2 million events | [869 ms before optimizing, 230 ms after](bench/queries/README.md) |
+
+Why it is built this way: [decisions](docs/adr), with their alternatives and when each one should change.
+
+## What is in each folder
 
 | Folder | Contents |
 |---|---|
