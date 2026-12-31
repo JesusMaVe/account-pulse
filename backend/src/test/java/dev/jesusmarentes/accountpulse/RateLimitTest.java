@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.jesusmarentes.accountpulse.config.AppProperties;
 import dev.jesusmarentes.accountpulse.config.AppProperties.Limit;
+import dev.jesusmarentes.accountpulse.config.OptionalRedis;
 import dev.jesusmarentes.accountpulse.ingest.ApiKey;
 import dev.jesusmarentes.accountpulse.ingest.RateLimiter;
 import java.net.http.HttpResponse;
@@ -31,7 +32,7 @@ class RateLimitTest extends IntegrationTest {
 
 	private RateLimiter limiter(int perSecond, int burst) {
 		Limit limit = new Limit(perSecond, burst);
-		return new RateLimiter(redis, new AppProperties(null, null, null, null, null, 0, 0, limit, limit));
+		return new RateLimiter(new OptionalRedis(redis), new AppProperties(null, null, null, null, null, null, 0, 0, limit, limit));
 	}
 
 	private static ApiKey newKey() {

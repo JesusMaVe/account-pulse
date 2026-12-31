@@ -60,6 +60,7 @@ class DashboardTest extends IntegrationTest {
 		assertThat(page.get("total").intValue()).isEqualTo(2);
 		assertThat(accounts(page)).containsExactly("acme 4>2 true", "borealis 10>7 true");
 		assertThat(accounts(get("/api/accounts?declining=true&size=1&page=2", 200))).containsExactly("borealis 10>7 true");
+		assertThat(get("/api/accounts?declining=true&page=9", 200).get("total").intValue()).isEqualTo(2);
 		get("/api/accounts?size=101", 400);
 	}
 
@@ -104,6 +105,17 @@ class DashboardTest extends IntegrationTest {
 		assertThat(stream(details.get("users")).map(u -> u.get("id").stringValue() + " " + u.get("events")))
 				.containsExactly("u1 3", "u2 1", "u3 0", "u4 0", "u5 0");
 		get("/api/account?id=nope", 404);
+	}
+
+	@Test
+	void funnelsAndRetentionCheckWhatTheyReceive() throws Exception {
+		String range = "&from=2027-06-01&to=2027-06-07";
+		assertThat(get("/api/funnel?step=nothing&step=at.all" + range, 200).size()).isEqualTo(2);
+		assertThat(get("/api/retention?weeks=3", 200).size()).isEqualTo(3);
+		get("/api/funnel?step=login" + range, 400);
+		get("/api/funnel?step=a&step=b&by=team" + range, 400);
+		get("/api/funnel?step=a&step=b&window=91" + range, 400);
+		get("/api/retention?weeks=53", 400);
 	}
 
 	@Test

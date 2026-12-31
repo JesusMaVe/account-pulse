@@ -1,0 +1,127 @@
+duration: 15.886 ms  plan:
+	Query Text: SELECT f.feature, f.first_used_at,
+	       coalesce(sum(d.events) FILTER (WHERE d.day >= $1), 0) AS events,
+	       coalesce(sum(d.events) FILTER (WHERE d.day < $2), 0) AS previous,
+	       count(DISTINCT d.user_id) FILTER (WHERE d.day >= $3) AS users
+	FROM feature_first_uses f
+	LEFT JOIN daily_activity d ON d.workspace_id = f.workspace_id AND d.account_id = f.account_id
+	     AND d.event_name = f.feature AND d.day BETWEEN $4 AND $5
+	WHERE f.workspace_id = $6 AND f.account_id = $7
+	GROUP BY f.feature, f.first_used_at ORDER BY events DESC, previous DESC, f.feature
+	Query Parameters: $1 = '2026-12-03', $2 = '2026-12-03', $3 = '2026-12-03', $4 = '2026-11-05', $5 = '2026-12-30', $6 = 'a996e328-fa3e-49bd-857b-800998a35e12', $7 = 'account-1'
+	Sort  (cost=8390.55..8390.57 rows=7 width=95) (actual rows=7.00 loops=1)
+	  Sort Key: (COALESCE(sum(d.events) FILTER (WHERE (d.day >= '2026-12-03'::date)), '0'::numeric)) DESC, (COALESCE(sum(d.events) FILTER (WHERE (d.day < '2026-12-03'::date)), '0'::numeric)) DESC, f.feature
+	  Sort Method: quicksort  Memory: 25kB
+	  Buffers: shared hit=5358
+	  InitPlan 1
+	    ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	  InitPlan 2
+	    ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	  ->  GroupAggregate  (cost=2071.68..8390.41 rows=7 width=95) (actual rows=7.00 loops=1)
+	        Group Key: f.feature, f.first_used_at
+	        Buffers: shared hit=5358
+	        ->  Incremental Sort  (cost=2071.68..8325.05 rows=3263 width=46) (actual rows=3333.00 loops=1)
+	              Sort Key: f.feature, f.first_used_at, d.user_id
+	              Presorted Key: f.feature
+	              Full-sort Groups: 7  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+	              Pre-sorted Groups: 7  Sort Method: quicksort  Average Memory: 51kB  Peak Memory: 64kB
+	              Buffers: shared hit=5358
+	              ->  Result  (cost=0.85..8126.38 rows=3263 width=46) (actual rows=3333.00 loops=1)
+	                    One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                    Buffers: shared hit=5358
+	                    ->  Nested Loop Left Join  (cost=0.85..8126.38 rows=3263 width=46) (actual rows=3333.00 loops=1)
+	                          Buffers: shared hit=5358
+	                          ->  Index Scan using feature_first_uses_pkey on feature_first_uses f  (cost=0.28..29.25 rows=7 width=50) (actual rows=7.00 loops=1)
+	                                Index Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text))
+	                                Index Searches: 1
+	                                Buffers: shared hit=9
+	                          ->  Memoize  (cost=0.57..1819.43 rows=466 width=64) (actual rows=476.14 loops=7)
+	                                Cache Key: f.feature
+	                                Cache Mode: logical
+	                                Hits: 0  Misses: 7  Evictions: 0  Overflows: 0  Memory Usage: 312kB
+	                                Buffers: shared hit=5349
+	                                ->  Result  (cost=0.56..1819.42 rows=466 width=64) (actual rows=476.14 loops=7)
+	                                      One-Time Filter: (((InitPlan 2).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid))
+	                                      Buffers: shared hit=5349
+	                                      ->  Index Scan using daily_activity_pkey on daily_activity d  (cost=0.56..1819.42 rows=466 width=64) (actual rows=476.14 loops=7)
+	                                            Index Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (day >= '2026-11-05'::date) AND (day <= '2026-12-30'::date) AND (account_id = 'account-1'::text) AND (event_name = f.feature))
+	                                            Index Searches: 392
+	                                            Buffers: shared hit=5349
+duration: 17.720 ms  plan:
+	Query Text: SELECT user_id, coalesce(sum(events) FILTER (WHERE day BETWEEN $1 AND $2), 0) AS events,
+	       max(day) AS last_day
+	FROM daily_activity WHERE workspace_id = $3 AND account_id = $4
+	GROUP BY user_id ORDER BY events DESC, last_day DESC, user_id LIMIT 100
+	Query Parameters: $1 = '2026-12-03', $2 = '2026-12-30', $3 = 'a996e328-fa3e-49bd-857b-800998a35e12', $4 = 'account-1'
+	Limit  (cost=28311.20..28311.45 rows=100 width=47) (actual rows=100.00 loops=1)
+	  Buffers: shared hit=14899
+	  InitPlan 1
+	    ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	  ->  Sort  (cost=28311.18..28348.98 rows=15121 width=47) (actual rows=100.00 loops=1)
+	        Sort Key: (COALESCE(sum(daily_activity.events) FILTER (WHERE ((daily_activity.day >= '2026-12-03'::date) AND (daily_activity.day <= '2026-12-30'::date))), '0'::numeric)) DESC, (max(daily_activity.day)) DESC, daily_activity.user_id
+	        Sort Method: top-N heapsort  Memory: 36kB
+	        Buffers: shared hit=14899
+	        ->  HashAggregate  (cost=27544.25..27733.27 rows=15121 width=47) (actual rows=293.00 loops=1)
+	              Group Key: daily_activity.user_id
+	              Batches: 1  Memory Usage: 593kB
+	              Buffers: shared hit=14899
+	              ->  Result  (cost=449.82..27254.75 rows=23160 width=23) (actual rows=23043.00 loops=1)
+	                    One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                    Buffers: shared hit=14899
+	                    ->  Bitmap Heap Scan on daily_activity  (cost=449.82..27254.75 rows=23160 width=23) (actual rows=23043.00 loops=1)
+	                          Recheck Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text))
+	                          Heap Blocks: exact=14869
+	                          Buffers: shared hit=14899
+	                          ->  Bitmap Index Scan on daily_activity_by_account  (cost=0.00..444.03 rows=23160 width=0) (actual rows=23043.00 loops=1)
+	                                Index Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text))
+	                                Index Searches: 1
+	                                Buffers: shared hit=30
+duration: 5.062 ms  plan:
+	Query Text: WITH by_user AS (
+	    SELECT day, user_id, sum(events) AS events FROM daily_activity
+	    WHERE workspace_id = $1 AND day BETWEEN $2 AND $3
+	      AND ($4::text IS NULL OR event_name = $5)
+	      AND ($6::text IS NULL OR account_id = $7)
+	    GROUP BY day, user_id
+	), by_day AS (
+	    SELECT day, sum(events) AS events, count(*) AS active FROM by_user GROUP BY day
+	)
+	SELECT d::date AS day, coalesce(events, 0) AS events, coalesce(active, 0) AS active
+	FROM generate_series($8::timestamp, $9::timestamp, interval '1 day') d
+	LEFT JOIN by_day ON by_day.day = d::date
+	ORDER BY 1
+	Query Parameters: $1 = 'a996e328-fa3e-49bd-857b-800998a35e12', $2 = '2026-11-05', $3 = '2026-12-30', $4 = NULL, $5 = NULL, $6 = 'account-1', $7 = 'account-1', $8 = '2026-11-05', $9 = '2026-12-30'
+	Merge Left Join  (cost=9411.17..9413.79 rows=56 width=44) (actual rows=56.00 loops=1)
+	  Merge Cond: (((d.d)::date) = by_day.day)
+	  Buffers: shared hit=2750
+	  ->  Sort  (cost=2.19..2.33 rows=56 width=8) (actual rows=56.00 loops=1)
+	        Sort Key: ((d.d)::date)
+	        Sort Method: quicksort  Memory: 26kB
+	        ->  Function Scan on generate_series d  (cost=0.00..0.56 rows=56 width=8) (actual rows=56.00 loops=1)
+	  ->  Sort  (cost=9408.98..9409.48 rows=200 width=44) (actual rows=56.00 loops=1)
+	        Sort Key: by_day.day
+	        Sort Method: quicksort  Memory: 27kB
+	        Buffers: shared hit=2750
+	        ->  Subquery Scan on by_day  (cost=9396.84..9401.34 rows=200 width=44) (actual rows=56.00 loops=1)
+	              Buffers: shared hit=2750
+	              ->  HashAggregate  (cost=9396.84..9399.34 rows=200 width=44) (actual rows=56.00 loops=1)
+	                    Group Key: daily_activity.day
+	                    Batches: 1  Memory Usage: 56kB
+	                    Buffers: shared hit=2750
+	                    ->  HashAggregate  (cost=9299.61..9340.12 rows=3241 width=47) (actual rows=3085.00 loops=1)
+	                          Group Key: daily_activity.day, daily_activity.user_id
+	                          Batches: 1  Memory Usage: 593kB
+	                          Buffers: shared hit=2750
+	                          InitPlan 1
+	                            ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	                          ->  Result  (cost=82.19..9275.12 rows=3263 width=23) (actual rows=3333.00 loops=1)
+	                                One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                                Buffers: shared hit=2750
+	                                ->  Bitmap Heap Scan on daily_activity  (cost=82.19..9275.12 rows=3263 width=23) (actual rows=3333.00 loops=1)
+	                                      Recheck Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text) AND (day >= '2026-11-05'::date) AND (day <= '2026-12-30'::date))
+	                                      Heap Blocks: exact=2744
+	                                      Buffers: shared hit=2750
+	                                      ->  Bitmap Index Scan on daily_activity_by_account  (cost=0.00..81.38 rows=3263 width=0) (actual rows=3333.00 loops=1)
+	                                            Index Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text) AND (day >= '2026-11-05'::date) AND (day <= '2026-12-30'::date))
+	                                            Index Searches: 1
+	                                            Buffers: shared hit=6

@@ -5,7 +5,7 @@ Account-centric product analytics for B2B SaaS. It shows how whole customer comp
 ```
 SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──> API ──> dashboard
                    │        └─ events.dlt (invalid messages)
-                   ├─ Redis (rate limit)
+                   ├─ Redis (rate limit, cached answers)
                    └─ 202 only after Kafka acknowledges
 ```
 
@@ -15,6 +15,7 @@ SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──
 | `web/` | Svelte 5 dashboard with [ui-sdk](https://ui-sdk.dev) components, served by the API as static files |
 | `sdk/` | [TypeScript SDK](sdk/README.md) to send events from a web page |
 | `simulator/` | Generates the activity of a fictional SaaS and sends it through the API |
+| `bench/` | [Query times](bench/queries/README.md) on 2 million events, before and after optimizing |
 | `infra/` | Docker Compose for the local environment |
 | `docs/` | [Ingestion](docs/ingestion.md), [deployment](docs/deployment.md) and [decisions](docs/adr) |
 

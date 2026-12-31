@@ -26,11 +26,19 @@ public class DashboardWorkspace {
 		this.slug = slug;
 	}
 
+	UUID id() {
+		return jdbc.queryForList("SELECT id FROM workspaces WHERE slug = ?", UUID.class, slug).stream().findFirst()
+				.orElseThrow(() -> new IllegalStateException("The dashboard workspace does not exist: " + slug));
+	}
+
 	/** Also lets the current transaction see it: every query needs its ID, so none can forget. */
 	UUID enter() {
-		UUID id = jdbc.queryForList("SELECT id FROM workspaces WHERE slug = ?", UUID.class, slug).stream().findFirst()
-				.orElseThrow(() -> new IllegalStateException("The dashboard workspace does not exist: " + slug));
+		UUID id = id();
 		CurrentWorkspace.set(jdbc, id);
+		// Until the transaction ends. A plan made without the dates expects a few rows instead of hundreds of thousands,
+		// and with little memory the users are sorted on disk.
+		jdbc.queryForList(
+				"SELECT set_config('plan_cache_mode', 'force_custom_plan', true), set_config('work_mem', '16MB', true)");
 		return id;
 	}
 }

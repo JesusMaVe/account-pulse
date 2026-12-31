@@ -1,0 +1,73 @@
+duration: 675.471 ms  plan:
+	Query Text: SELECT count(DISTINCT user_id) FILTER (WHERE start1 IS NOT NULL), count(DISTINCT user_id) FILTER (WHERE start2 IS NOT NULL), count(DISTINCT user_id) FILTER (WHERE start3 IS NOT NULL) FROM (SELECT *, CASE WHEN name = $1 AND occurred_at <= previous3 + make_interval(days => $2)
+	               THEN previous3 END AS start3
+	FROM (SELECT *, max(start2) OVER (PARTITION BY account_id, user_id ORDER BY occurred_at
+	                 GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous3
+	      FROM (SELECT *, CASE WHEN name = $3 AND occurred_at <= previous2 + make_interval(days => $4)
+	               THEN previous2 END AS start2
+	FROM (SELECT *, max(start1) OVER (PARTITION BY account_id, user_id ORDER BY occurred_at
+	                 GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous2
+	      FROM (SELECT account_id, user_id, name, occurred_at,
+	       CASE WHEN name = $5 AND occurred_at < $6 THEN occurred_at END AS start1
+	FROM events
+	WHERE workspace_id = $7 AND name IN ($8, $9, $10)
+	  AND occurred_at >= $11 AND occurred_at < $12::timestamptz + make_interval(days => $13)) s1) p2) s2) p3) attempts
+	Query Parameters: $1 = 'report.exported', $2 = '7', $3 = 'note.created', $4 = '7', $5 = 'session.started', $6 = '2026-12-31 00:00:00+00', $7 = 'a996e328-fa3e-49bd-857b-800998a35e12', $8 = 'session.started', $9 = 'note.created', $10 = 'report.exported', $11 = '2026-10-02 00:00:00+00', $12 = '2026-12-31 00:00:00+00', $13 = '7'
+	Aggregate  (cost=69008.38..69008.39 rows=1 width=24) (actual rows=1.00 loops=1)
+	  Buffers: shared hit=7798, temp read=3827 written=3835
+	  ->  Sort  (cost=68961.18..68967.08 rows=2360 width=58) (actual rows=274095.00 loops=1)
+	        Sort Key: p3.user_id
+	        Sort Method: external merge  Disk: 15296kB
+	        Buffers: shared hit=7798, temp read=3827 written=3835
+	        ->  Subquery Scan on p3  (cost=68365.32..68828.97 rows=2360 width=58) (actual rows=274095.00 loops=1)
+	              Buffers: shared hit=7798, temp read=1915 written=1918
+	              ->  WindowAgg  (cost=68365.32..68805.37 rows=2360 width=77) (actual rows=274095.00 loops=1)
+	                    Window: w1 AS (PARTITION BY p2.account_id, p2.user_id ORDER BY p2.occurred_at GROUPS BETWEEN UNBOUNDED PRECEDING AND '1'::bigint PRECEDING)
+	                    Storage: Memory  Maximum Storage: 17kB
+	                    Buffers: shared hit=7798, temp read=1915 written=1918
+	                    ->  Subquery Scan on p2  (cost=68365.32..68710.97 rows=2360 width=61) (actual rows=274095.00 loops=1)
+	                          Buffers: shared hit=7798, temp read=1915 written=1918
+	                          ->  WindowAgg  (cost=68365.32..68710.97 rows=2360 width=61) (actual rows=274095.00 loops=1)
+	                                Window: w1 AS (PARTITION BY events.account_id, events.user_id ORDER BY events.occurred_at GROUPS BETWEEN UNBOUNDED PRECEDING AND '1'::bigint PRECEDING)
+	                                Storage: Memory  Maximum Storage: 17kB
+	                                Buffers: shared hit=7798, temp read=1915 written=1918
+	                                InitPlan 1
+	                                  ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	                                ->  Gather Merge  (cost=68365.30..68640.15 rows=2360 width=45) (actual rows=274095.00 loops=1)
+	                                      Workers Planned: 2
+	                                      Workers Launched: 2
+	                                      Buffers: shared hit=7798, temp read=1915 written=1918
+	                                      ->  Sort  (cost=67365.27..67367.72 rows=981 width=45) (actual rows=91365.00 loops=3)
+	                                            Sort Key: events.account_id, events.user_id, events.occurred_at
+	                                            Sort Method: external merge  Disk: 5224kB
+	                                            Buffers: shared hit=7798, temp read=1915 written=1918
+	                                            Worker 0:  Sort Method: external merge  Disk: 5008kB
+	                                            Worker 1:  Sort Method: external merge  Disk: 5088kB
+	                                            ->  Parallel Append  (cost=0.00..67316.53 rows=981 width=45) (actual rows=91365.00 loops=3)
+	                                                  Buffers: shared hit=7706
+	                                                  Subplans Removed: 12
+	                                                  ->  Result  (cost=0.00..0.00 rows=1 width=45) (actual rows=0.00 loops=1)
+	                                                        One-Time Filter: ((InitPlan 1).col1 = $7)
+	                                                        ->  Seq Scan on events_2027_01 events_4  (cost=0.00..0.00 rows=1 width=104) (actual rows=0.00 loops=1)
+	                                                              Filter: ((occurred_at >= $11) AND (workspace_id = $7) AND (name = ANY (ARRAY[($8)::text, ($9)::text, ($10)::text])) AND (occurred_at < ($12 + make_interval(0, 0, 0, $13, 0, 0, '0'::double precision))))
+	                                                  ->  Result  (cost=0.00..5285.08 rows=109 width=45) (actual rows=91002.00 loops=1)
+	                                                        One-Time Filter: ((InitPlan 1).col1 = $7)
+	                                                        Buffers: shared hit=2618
+	                                                        ->  Parallel Seq Scan on events_2026_10 events_1  (cost=0.00..5285.08 rows=109 width=44) (actual rows=91002.00 loops=1)
+	                                                              Filter: ((occurred_at >= $11) AND (workspace_id = $7) AND (name = ANY (ARRAY[($8)::text, ($9)::text, ($10)::text])) AND (occurred_at < ($12 + make_interval(0, 0, 0, $13, 0, 0, '0'::double precision))))
+	                                                              Rows Removed by Filter: 81723
+	                                                              Buffers: shared hit=2618
+	                                                  ->  Result  (cost=0.00..5162.61 rows=106 width=45) (actual rows=30687.00 loops=3)
+	                                                        One-Time Filter: ((InitPlan 1).col1 = $7)
+	                                                        Buffers: shared hit=2557
+	                                                        ->  Parallel Seq Scan on events_2026_12 events_3  (cost=0.00..5162.61 rows=106 width=45) (actual rows=30687.00 loops=3)
+	                                                              Filter: ((occurred_at >= $11) AND (workspace_id = $7) AND (name = ANY (ARRAY[($8)::text, ($9)::text, ($10)::text])) AND (occurred_at < ($12 + make_interval(0, 0, 0, $13, 0, 0, '0'::double precision))))
+	                                                              Rows Removed by Filter: 25561
+	                                                              Buffers: shared hit=2557
+	                                                  ->  Result  (cost=0.00..5109.32 rows=105 width=45) (actual rows=91032.00 loops=1)
+	                                                        One-Time Filter: ((InitPlan 1).col1 = $7)
+	                                                        Buffers: shared hit=2531
+	                                                        ->  Parallel Seq Scan on events_2026_11 events_2  (cost=0.00..5109.32 rows=105 width=44) (actual rows=91032.00 loops=1)
+	                                                              Filter: ((occurred_at >= $11) AND (workspace_id = $7) AND (name = ANY (ARRAY[($8)::text, ($9)::text, ($10)::text])) AND (occurred_at < ($12 + make_interval(0, 0, 0, $13, 0, 0, '0'::double precision))))
+	                                                              Rows Removed by Filter: 75945
+	                                                              Buffers: shared hit=2531

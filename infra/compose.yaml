@@ -42,10 +42,10 @@ services:
       retries: 12
       start_period: 20s
 
-  # Only holds the counters of the rate limit, which can be lost.
+  # Only holds the counters of the rate limit and cached answers. All of it can be lost.
   redis:
     image: redis:8.12.2-alpine3.23
-    command: redis-server --save "" --appendonly no --maxmemory 32mb --maxmemory-policy volatile-ttl
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-ttl
     ports: ["127.0.0.1:6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

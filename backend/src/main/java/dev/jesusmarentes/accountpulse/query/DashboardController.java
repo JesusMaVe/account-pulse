@@ -4,9 +4,11 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,34 +19,40 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Profile("api")
-@RequestMapping("/api")
+@RequestMapping(path = "/api", produces = MediaType.APPLICATION_JSON_VALUE)
 class DashboardController {
 
 	private static final int MAX_DAYS = 400;
 	private final ActivityQueries queries;
 	private final FunnelQueries funnels;
 	private final RetentionQueries retention;
+	private final DashboardWorkspace workspace;
+	private final QueryCache cache;
 
-	DashboardController(ActivityQueries queries, FunnelQueries funnels, RetentionQueries retention) {
+	DashboardController(ActivityQueries queries, FunnelQueries funnels, RetentionQueries retention,
+			DashboardWorkspace workspace, QueryCache cache) {
 		this.queries = queries;
 		this.funnels = funnels;
 		this.retention = retention;
+		this.workspace = workspace;
+		this.cache = cache;
 	}
 
 	@GetMapping("/overview")
-	ActivityQueries.Overview overview() {
-		return queries.overview();
+	String overview() {
+		return cached("overview", queries::overview);
 	}
 
 	@GetMapping("/trends")
-	List<ActivityQueries.DayActivity> trends(@RequestParam LocalDate from, @RequestParam LocalDate to,
+	String trends(@RequestParam LocalDate from, @RequestParam LocalDate to,
 			@RequestParam(required = false) String event, @RequestParam(required = false) String account) {
 		checkRange(from, to);
-		return queries.trends(from, to, blankToNull(event), blankToNull(account));
+		return cached("trends", () -> queries.trends(from, to, blankToNull(event), blankToNull(account)), from, to, event,
+				account);
 	}
 
 	@GetMapping("/funnel")
-	List<FunnelQueries.Step> funnel(@RequestParam List<String> step, @RequestParam LocalDate from,
+	String funnel(@RequestParam List<String> step, @RequestParam LocalDate from,
 			@RequestParam LocalDate to, @RequestParam(defaultValue = "7") int window,
 			@RequestParam(defaultValue = "account") String by) {
 		checkRange(from, to);
@@ -52,20 +60,20 @@ class DashboardController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
 					"A funnel has 2 to 8 steps, a window of 1 to 90 days, and counts by account or user");
 		}
-		return funnels.funnel(step, from, to, window,
-				by.equals("user") ? FunnelQueries.Unit.USER : FunnelQueries.Unit.ACCOUNT);
+		return cached("funnel", () -> funnels.funnel(step, from, to, window,
+				by.equals("user") ? FunnelQueries.Unit.USER : FunnelQueries.Unit.ACCOUNT), step, from, to, window, by);
 	}
 
 	@GetMapping("/retention")
-	List<RetentionQueries.Cohort> retention(@RequestParam(defaultValue = "12") int weeks) {
+	String retention(@RequestParam(defaultValue = "12") int weeks) {
 		if (weeks < 1 || weeks > 52) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "weeks goes from 1 to 52");
 		}
-		return retention.retention(weeks);
+		return cached("retention", () -> retention.retention(weeks), weeks);
 	}
 
 	@GetMapping("/accounts")
-	ActivityQueries.AccountPage accounts(@RequestParam(defaultValue = "false") boolean declining,
+	String accounts(@RequestParam(defaultValue = "false") boolean declining,
 			@RequestParam(defaultValue = "") String search, @RequestParam(defaultValue = "change") String sort,
 			@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
 		if (page < 1 || size < 1 || size > 100) {
@@ -74,13 +82,20 @@ class DashboardController {
 		if (!ActivityQueries.SORTS.containsKey(sort.startsWith("-") ? sort.substring(1) : sort)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown sort");
 		}
-		return queries.accounts(declining, search.strip(), sort, page, size);
+		return cached("accounts", () -> queries.accounts(declining, search.strip(), sort, page, size), declining,
+				search.strip(), sort, page, size);
 	}
 
 	/** The ID goes in the query string because it can contain slashes. */
 	@GetMapping("/account")
-	ActivityQueries.AccountDetails account(@RequestParam String id) {
-		return queries.account(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+	String account(@RequestParam String id) {
+		return cached("account",
+				() -> queries.account(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)), id);
+	}
+
+	/** The date is part of the key because "the latest 28 days" changes at midnight. */
+	private String cached(String query, Supplier<?> answer, Object... parameters) {
+		return cache.get(workspace.id(), query, new Object[] { queries.today(), parameters }, answer);
 	}
 
 	private static void checkRange(LocalDate from, LocalDate to) {

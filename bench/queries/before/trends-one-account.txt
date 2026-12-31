@@ -1,0 +1,35 @@
+duration: 7.280 ms  plan:
+	Query Text: SELECT d::date AS day, coalesce(sum(a.events), 0) AS events, count(DISTINCT a.user_id) AS active
+	FROM generate_series($1::timestamp, $2::timestamp, interval '1 day') d
+	LEFT JOIN daily_activity a ON a.day = d::date AND a.workspace_id = $3
+	     AND a.day BETWEEN $4 AND $5
+	     AND ($6::text IS NULL OR a.event_name = $7)
+	     AND ($8::text IS NULL OR a.account_id = $9)
+	GROUP BY 1 ORDER BY 1
+	Query Parameters: $1 = '2026-10-02', $2 = '2026-12-30', $3 = 'a996e328-fa3e-49bd-857b-800998a35e12', $4 = '2026-10-02', $5 = '2026-12-30', $6 = NULL, $7 = NULL, $8 = 'account-1', $9 = 'account-1'
+	GroupAggregate  (cost=13319.76..13333.06 rows=90 width=44) (actual rows=90.00 loops=1)
+	  Group Key: ((d.d)::date)
+	  Buffers: shared hit=3886
+	  InitPlan 1
+	    ->  Result  (cost=0.00..0.02 rows=1 width=16) (actual rows=1.00 loops=1)
+	  ->  Sort  (cost=13319.74..13322.73 rows=1195 width=23) (actual rows=5304.00 loops=1)
+	        Sort Key: ((d.d)::date), a.user_id
+	        Sort Method: quicksort  Memory: 441kB
+	        Buffers: shared hit=3886
+	        ->  Hash Right Join  (cost=134.61..13258.66 rows=1195 width=23) (actual rows=5304.00 loops=1)
+	              Hash Cond: (a.day = (d.d)::date)
+	              Buffers: shared hit=3886
+	              ->  Result  (cost=132.59..13215.41 rows=5256 width=23) (actual rows=5304.00 loops=1)
+	                    One-Time Filter: ((InitPlan 1).col1 = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid)
+	                    Buffers: shared hit=3886
+	                    ->  Bitmap Heap Scan on daily_activity a  (cost=132.59..13215.41 rows=5256 width=23) (actual rows=5304.00 loops=1)
+	                          Recheck Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text) AND (day >= '2026-10-02'::date) AND (day <= '2026-12-30'::date))
+	                          Heap Blocks: exact=3877
+	                          Buffers: shared hit=3886
+	                          ->  Bitmap Index Scan on daily_activity_by_account  (cost=0.00..131.27 rows=5256 width=0) (actual rows=5304.00 loops=1)
+	                                Index Cond: ((workspace_id = 'a996e328-fa3e-49bd-857b-800998a35e12'::uuid) AND (account_id = 'account-1'::text) AND (day >= '2026-10-02'::date) AND (day <= '2026-12-30'::date))
+	                                Index Searches: 1
+	                                Buffers: shared hit=9
+	              ->  Hash  (cost=0.90..0.90 rows=90 width=8) (actual rows=90.00 loops=1)
+	                    Buckets: 1024  Batches: 1  Memory Usage: 12kB
+	                    ->  Function Scan on generate_series d  (cost=0.00..0.90 rows=90 width=8) (actual rows=90.00 loops=1)

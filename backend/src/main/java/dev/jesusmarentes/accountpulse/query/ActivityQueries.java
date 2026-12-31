@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -80,14 +81,17 @@ public class ActivityQueries {
 			List<FeatureUse> features, List<UserActivity> users) {
 	}
 
+	/** Groups by End User before counting, which is much faster than counting distinct ones: see bench/queries. */
 	private static final String ACCOUNTS = """
-			WITH activity AS (
-			    SELECT account_id,
-			           count(DISTINCT user_id) FILTER (WHERE day >= :currentFrom) AS active,
-			           count(DISTINCT user_id) FILTER (WHERE day < :currentFrom) AS previous
+			WITH by_user AS (
+			    SELECT account_id, user_id, sum(events) FILTER (WHERE day >= :currentFrom) AS events,
+			           sum(events) FILTER (WHERE day < :currentFrom) AS previous_events
 			    FROM daily_activity
 			    WHERE workspace_id = :workspace AND day BETWEEN :previousFrom AND :currentTo
-			    GROUP BY account_id
+			    GROUP BY account_id, user_id
+			), activity AS (
+			    SELECT account_id, count(events) AS active, count(previous_events) AS previous
+			    FROM by_user GROUP BY account_id
 			), rows AS (
 			    SELECT a.account_id, coalesce(a.name, a.account_id) AS name, a.first_active_at, a.last_active_at,
 			           coalesce(active, 0) AS active, coalesce(previous, 0) AS previous,
@@ -117,14 +121,12 @@ public class ActivityQueries {
 
 	private Summary summary() {
 		return jdbc.sql(ACCOUNTS + """
-				SELECT count(DISTINCT user_id) FILTER (WHERE day >= :currentFrom) AS active,
-				       count(DISTINCT user_id) FILTER (WHERE day < :currentFrom) AS previous,
-				       coalesce(sum(events) FILTER (WHERE day >= :currentFrom), 0) AS events,
-				       coalesce(sum(events) FILTER (WHERE day < :currentFrom), 0) AS previous_events,
+				SELECT count(DISTINCT user_id) FILTER (WHERE events IS NOT NULL) AS active,
+				       count(DISTINCT user_id) FILTER (WHERE previous_events IS NOT NULL) AS previous,
+				       coalesce(sum(events), 0) AS events, coalesce(sum(previous_events), 0) AS previous_events,
 				       (SELECT count(*) FROM rows) AS accounts,
 				       (SELECT count(*) FROM rows WHERE declining) AS declining
-				FROM daily_activity
-				WHERE workspace_id = :workspace AND day BETWEEN :previousFrom AND :currentTo""").params(params())
+				FROM by_user""").params(params())
 				.query((rs, row) -> new Summary(rs.getLong("active"), rs.getLong("previous"), rs.getLong("events"),
 						rs.getLong("previous_events"), rs.getLong("accounts"), rs.getLong("declining")))
 				.single();
@@ -134,13 +136,19 @@ public class ActivityQueries {
 	@Transactional(readOnly = true)
 	public List<DayActivity> trends(LocalDate from, LocalDate to, String event, String account) {
 		return jdbc.sql("""
-				SELECT d::date AS day, coalesce(sum(a.events), 0) AS events, count(DISTINCT a.user_id) AS active
+				WITH by_user AS (
+				    SELECT day, user_id, sum(events) AS events FROM daily_activity
+				    WHERE workspace_id = :workspace AND day BETWEEN :from AND :to
+				      AND (:event::text IS NULL OR event_name = :event)
+				      AND (:account::text IS NULL OR account_id = :account)
+				    GROUP BY day, user_id
+				), by_day AS (
+				    SELECT day, sum(events) AS events, count(*) AS active FROM by_user GROUP BY day
+				)
+				SELECT d::date AS day, coalesce(events, 0) AS events, coalesce(active, 0) AS active
 				FROM generate_series(:from::timestamp, :to::timestamp, interval '1 day') d
-				LEFT JOIN daily_activity a ON a.day = d::date AND a.workspace_id = :workspace
-				     AND a.day BETWEEN :from AND :to
-				     AND (:event::text IS NULL OR a.event_name = :event)
-				     AND (:account::text IS NULL OR a.account_id = :account)
-				GROUP BY 1 ORDER BY 1""")
+				LEFT JOIN by_day ON by_day.day = d::date
+				ORDER BY 1""")
 				.param("from", from).param("to", to).param("workspace", workspace.enter()).param("event", event)
 				.param("account", account)
 				.query((rs, row) -> new DayActivity(rs.getObject("day", LocalDate.class), rs.getLong("events"),
@@ -158,16 +166,23 @@ public class ActivityQueries {
 				FROM rows WHERE (declining OR NOT :onlyDeclining)
 				     AND (strpos(lower(name), lower(:search)) > 0 OR strpos(lower(account_id), lower(:search)) > 0)
 				""";
-		long total = jdbc.sql(ACCOUNTS + "SELECT count(*) " + matches).params(params).query(Long.class).single();
 		boolean descending = sort.startsWith("-");
 		String order = SORTS.get(descending ? sort.substring(1) : sort) + (descending ? " DESC" : " ASC");
-		List<AccountRow> rows = jdbc.sql(ACCOUNTS + "SELECT * " + matches + "ORDER BY " + order
+		AtomicLong total = new AtomicLong();
+		List<AccountRow> rows = jdbc.sql(ACCOUNTS + "SELECT *, count(*) OVER () AS total " + matches + "ORDER BY " + order
 				+ " NULLS LAST, name, account_id LIMIT :size OFFSET :offset")
 				.params(params).param("size", size).param("offset", (long) (page - 1) * size)
-				.query((rs, row) -> accountRow(rs)).list();
+				.query((rs, row) -> {
+					total.set(rs.getLong("total"));
+					return accountRow(rs);
+				}).list();
+		if (rows.isEmpty() && page > 1) {
+			// Past the last page there is no row to say how many there are.
+			total.set(jdbc.sql(ACCOUNTS + "SELECT count(*) " + matches).params(params).query(Long.class).single());
+		}
 		Map<String, long[]> weeks = weeks(rows.stream().map(AccountRow::id).toList(), params);
 		return new AccountPage(rows.stream().map(a -> new ListedAccount(a.id, a.name, a.activeUsers,
-				a.previousActiveUsers, a.declining, a.lastActiveAt, weeks.get(a.id))).toList(), total, page, size);
+				a.previousActiveUsers, a.declining, a.lastActiveAt, weeks.get(a.id))).toList(), total.get(), page, size);
 	}
 
 	private Map<String, long[]> weeks(List<String> accounts, Map<String, Object> params) {

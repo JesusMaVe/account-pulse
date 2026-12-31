@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("accountpulse")
 public record AppProperties(
 		String dashboardWorkspace,
+		Duration queryCacheTtl,
 		Duration keyCacheTtl,
 		Duration kafkaAckTimeout,
 		Duration retryInitial,

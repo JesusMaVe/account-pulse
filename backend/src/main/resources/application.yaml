@@ -63,6 +63,8 @@ management:
 accountpulse:
   # The only workspace the dashboard shows until there is a login (#23).
   dashboard-workspace: ${DASHBOARD_WORKSPACE:demo}
+  # How late the dashboard can be. Funnels take about a second with 2 million events.
+  query-cache-ttl: ${QUERY_CACHE_TTL:60s}
   key-cache-ttl: 30s
   kafka-ack-timeout: 8s
   retry-initial: 1s
