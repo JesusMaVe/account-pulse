@@ -77,7 +77,8 @@ accountpulse:
   kafka-ack-timeout: 8s
   retry-initial: 1s
   retry-max: 30s
-  worker-concurrency: 2
+  # One per partition. Two stored about 20% less at the limit: see bench/capacity.
+  worker-concurrency: 3
   partitions: 3
   # Requests per API key. Each one carries up to 500 events.
   ingestion-limit: { per-second: 20, burst: 200 }
