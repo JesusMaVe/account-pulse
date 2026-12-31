@@ -2,19 +2,20 @@
 @import "@ui-sdk/core/web.css";
 
 :root {
-  --page: #f3f2fa;
+  --page: #f7f7f7;
   --surface: #ffffff;
-  --ink: #1f1b3d;
-  --ink-2: #5d5979;
-  --line: #e2e0ef;
-  --axis: #bdb9d4;
-  --series: #6a4ce2;
-  --wash: #ece8fd;
-  --alert: #b3261e;
-  --control: #8a86a6;
-  --track: #e2dff2;
+  --ink: #171717;
+  --ink-2: #5c5c5c;
+  --line: #e5e5e5;
+  --axis: #b3b3b3;
+  --wash: #f5f5f5;
+  --control: #8a8a8a;
+  --track: #ebebeb;
   --raised: #ffffff;
-  --on-series: #ffffff;
+  /* The only hues: they mean that something fell or grew. */
+  --alert: #b42318;
+  --alert-wash: #fdecea;
+  --good: #1a7340;
   color-scheme: light;
 
   --ui-background: var(--surface);
@@ -23,10 +24,10 @@
   --ui-muted-foreground: var(--ink-2);
   --ui-border: var(--line);
   --ui-input: var(--control);
-  --ui-primary: var(--series);
-  --ui-primary-foreground: var(--on-series);
-  --ui-ring: var(--series);
-  --ui-ring-border: var(--series);
+  --ui-primary: var(--ink);
+  --ui-primary-foreground: var(--surface);
+  --ui-ring: var(--ink);
+  --ui-ring-border: var(--ink);
   --ui-radius: 8px;
   --ui-font-size: 0.9375rem;
   --ui-font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
@@ -38,31 +39,33 @@
   font-size: 1rem;
   line-height: 1.5;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #131126;
-    --surface: #1c1a33;
-    --ink: #efedfb;
-    --ink-2: #aaa6c8;
-    --line: #322f50;
-    --axis: #544f7a;
-    --series: #9887ef;
-    --wash: #2b2650;
-    --alert: #ff9a90;
-  --control: #7a75a0;
-  --track: #29254a;
-  --raised: #4a4480;
-  --on-series: #131126;
-    color-scheme: dark;
-  }
+:root[data-theme='dark'] {
+  --page: #121212;
+  --surface: #1a1a1a;
+  --ink: #f0f0f0;
+  --ink-2: #a6a6a6;
+  --line: #2e2e2e;
+  --axis: #5e5e5e;
+  --wash: #222222;
+  --control: #757575;
+  --track: #2a2a2a;
+  --raised: #454545;
+  --alert: #ff8f85;
+  --alert-wash: #3b1f1c;
+  --good: #6bcf93;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); }
 h1, h2, p { margin: 0; }
-h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem); line-height: 1.1; letter-spacing: -0.025em; font-weight: 700; text-wrap: balance; }
-h2 { font-size: 1.125rem; line-height: 1.3; font-weight: 650; }
+h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 1rem; line-height: 1.3; font-weight: 650; }
 a { color: inherit; text-decoration-color: currentColor; text-underline-offset: 0.2em; }
-:focus-visible { outline: 3px solid var(--series); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+/* Fields show focus on their border: they get it with a click too. A group shows it for the input inside. */
+:is([data-slot='combobox-input'], [data-slot='date-picker-input']):focus-visible,
+[data-slot='input-group']:has(input:focus-visible) { outline: 1px solid var(--ink); outline-offset: -1px; border-color: var(--ink); border-radius: var(--ui-radius); }
+[data-slot='input-group'] input:focus-visible { outline: none; }
 /* Not the calendar, which is also a table. */
 :where(table:not([data-slot])) { width: 100%; border-collapse: collapse; }
 :where(table:not([data-slot])) th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 0.875rem; }
@@ -72,11 +75,13 @@ a { color: inherit; text-decoration-color: currentColor; text-underline-offset: 
 /* Only for columns of numbers: in text it opens gaps around dots and commas. */
 td.num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
-.panel { background: var(--surface); border-radius: 14px; padding: 1.25rem 1.5rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; }
+/* One panel of figures side by side. Clipping hides the divider of the first one in each row. */
+.stats { display: flex; flex-wrap: wrap; padding: 0; overflow: hidden; }
 .scroll { overflow-x: auto; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 40rem) {
-  .panel { padding: 1rem; }
+  .panel:not(.stats, .list) { padding: 1rem; }
 }
 
 /* ui-sdk components */
@@ -86,7 +91,7 @@ td.num { font-variant-numeric: tabular-nums; }
 }
 [data-slot='segmented-control-item'] {
   position: relative; height: 1.625rem; padding: 0 0.875rem; border: 0; background: none; color: var(--ink-2);
-  transition: color 150ms ease, transform 160ms var(--ease-out);
+  transition: transform 160ms var(--ease-out);
 }
 [data-slot='segmented-control-item'][data-checked] { color: var(--ink); font-weight: 600; }
 /* The indicator covers the whole control and is clipped to the checked item, so sliding it moves no layout. */

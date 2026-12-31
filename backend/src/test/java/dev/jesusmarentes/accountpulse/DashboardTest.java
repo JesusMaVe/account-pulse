@@ -60,9 +60,31 @@ class DashboardTest extends IntegrationTest {
 		assertThat(page.get("total").intValue()).isEqualTo(2);
 		assertThat(accounts(page)).containsExactly("acme 4>2 true", "borealis 10>7 true");
 		assertThat(accounts(get("/api/accounts?declining=true&size=1&page=2", 200))).containsExactly("borealis 10>7 true");
-		assertThat(accounts(get("/api/accounts", 200))).containsExactly("acme 4>2 true", "borealis 10>7 true",
-				"cobalt 4>3 false", "delta 2>0 false");
 		get("/api/accounts?size=101", 400);
+	}
+
+	@Test
+	void sortsAndSearchesAccounts() throws Exception {
+		String acme = "acme 4>2 true";
+		String borealis = "borealis 10>7 true";
+		String cobalt = "cobalt 4>3 false";
+		String delta = "delta 2>0 false";
+		assertThat(accounts(get("/api/accounts", 200))).containsExactly(delta, acme, borealis, cobalt);
+		assertThat(accounts(get("/api/accounts?sort=name", 200))).containsExactly(acme, borealis, cobalt, delta);
+		assertThat(accounts(get("/api/accounts?sort=-users", 200))).containsExactly(borealis, cobalt, acme, delta);
+		assertThat(accounts(get("/api/accounts?search=%20REAL", 200))).containsExactly(borealis);
+		assertThat(accounts(get("/api/accounts?search=%25", 200))).isEmpty();
+		assertThat(accounts(get("/api/accounts?search=delta&declining=true", 200))).isEmpty();
+		get("/api/accounts?sort=name;drop", 400);
+	}
+
+	@Test
+	void showsWeeksAndTotals() throws Exception {
+		assertThat(stream(get("/api/accounts?search=acme", 200).get("accounts").get(0).get("weeks")).map(JsonNode::intValue))
+				.containsExactly(1, 1, 1, 1, 1, 0, 0, 2);
+		// u1 acts in acme and cobalt, and counts once.
+		assertThat(get("/api/overview", 200).get("summary").toString()).isEqualTo(
+				"{\"activeUsers\":11,\"previousActiveUsers\":20,\"events\":14,\"previousEvents\":21,\"accounts\":4,\"declining\":2}");
 	}
 
 	@Test

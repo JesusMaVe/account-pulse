@@ -8,14 +8,24 @@ export type Account = {
   declining: boolean
   lastActiveAt: string
 }
+export type ListedAccount = Account & { weeks: number[] }
+export type Summary = {
+  activeUsers: number
+  previousActiveUsers: number
+  events: number
+  previousEvents: number
+  accounts: number
+  declining: number
+}
 export type Overview = {
   workspace: string
   today: string
   periods: Periods
+  summary: Summary
   events: string[]
   accounts: { id: string; name: string }[]
 }
-export type AccountPage = { accounts: Account[]; total: number; page: number; size: number }
+export type AccountPage = { accounts: ListedAccount[]; total: number; page: number; size: number }
 export type Feature = {
   name: string
   status: 'adopted' | 'used' | 'dropped' | 'unused'
@@ -52,8 +62,8 @@ export const api = {
     overview = undefined // Allow another try
     throw error
   })),
-  accounts: (declining: boolean, page: number) =>
-    get<AccountPage>('accounts', { declining: String(declining), page: String(page) }),
+  accounts: ({ declining, search, sort, page }: { declining: boolean; search: string; sort: string; page: number }) =>
+    get<AccountPage>('accounts', { declining: String(declining), search, sort, page: String(page) }),
   account: (id: string) => get<AccountDetails>('account', { id }),
   trends: (params: { from: string; to: string; event: string; account: string }) => get<Day[]>('trends', params),
 }

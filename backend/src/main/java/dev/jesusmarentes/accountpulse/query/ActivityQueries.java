@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,7 +46,11 @@ public class ActivityQueries {
 	public record Option(String id, String name) {
 	}
 
-	public record Overview(String workspace, LocalDate today, Periods periods, List<String> events,
+	public record Summary(long activeUsers, long previousActiveUsers, long events, long previousEvents, long accounts,
+			long declining) {
+	}
+
+	public record Overview(String workspace, LocalDate today, Periods periods, Summary summary, List<String> events,
 			List<Option> accounts) {
 	}
 
@@ -53,7 +58,16 @@ public class ActivityQueries {
 			Instant lastActiveAt) {
 	}
 
-	public record AccountPage(List<AccountRow> accounts, long total, int page, int size) {
+	/** An Account with its Active End Users in each of the 8 weeks that the two periods cover. */
+	public record ListedAccount(String id, String name, long activeUsers, long previousActiveUsers, boolean declining,
+			Instant lastActiveAt, long[] weeks) {
+	}
+
+	/** Accounts without a previous period have no change, so they go last. */
+	static final Map<String, String> SORTS = Map.of("change", "active::numeric / nullif(previous, 0)", "name", "lower(name)",
+			"users", "active", "previous", "previous", "last", "last_active_at");
+
+	public record AccountPage(List<ListedAccount> accounts, long total, int page, int size) {
 	}
 
 	public record FeatureUse(String name, String status, long events, long previousEvents, long users,
@@ -92,13 +106,28 @@ public class ActivityQueries {
 		UUID workspace = workspace();
 		return new Overview(
 				jdbc.sql("SELECT name FROM workspaces WHERE id = ?").param(workspace).query(String.class).single(),
-				today(), Periods.before(today()),
+				today(), Periods.before(today()), summary(),
 				jdbc.sql("SELECT DISTINCT feature FROM feature_first_uses WHERE workspace_id = ? ORDER BY 1")
 						.param(workspace).query(String.class).list(),
 				jdbc.sql("""
 						SELECT account_id AS id, coalesce(name, account_id) AS name FROM accounts
 						WHERE workspace_id = ? ORDER BY 2, 1 LIMIT 1000""").param(workspace)
 						.query((rs, row) -> new Option(rs.getString("id"), rs.getString("name"))).list());
+	}
+
+	private Summary summary() {
+		return jdbc.sql(ACCOUNTS + """
+				SELECT count(DISTINCT user_id) FILTER (WHERE day >= :currentFrom) AS active,
+				       count(DISTINCT user_id) FILTER (WHERE day < :currentFrom) AS previous,
+				       coalesce(sum(events) FILTER (WHERE day >= :currentFrom), 0) AS events,
+				       coalesce(sum(events) FILTER (WHERE day < :currentFrom), 0) AS previous_events,
+				       (SELECT count(*) FROM rows) AS accounts,
+				       (SELECT count(*) FROM rows WHERE declining) AS declining
+				FROM daily_activity
+				WHERE workspace_id = :workspace AND day BETWEEN :previousFrom AND :currentTo""").params(params())
+				.query((rs, row) -> new Summary(rs.getLong("active"), rs.getLong("previous"), rs.getLong("events"),
+						rs.getLong("previous_events"), rs.getLong("accounts"), rs.getLong("declining")))
+				.single();
 	}
 
 	/** One row per Day, including those with no activity. Null filters match everything. */
@@ -118,19 +147,42 @@ public class ActivityQueries {
 				.list();
 	}
 
-	/** Declining Accounts come sorted by the size of the drop; all Accounts, by name. */
-	public AccountPage accounts(boolean onlyDeclining, int page, int size) {
+	/** Sorted by one of SORTS, descending if it starts with a minus sign. The search looks in names and IDs. */
+	public AccountPage accounts(boolean onlyDeclining, String search, String sort, int page, int size) {
 		Map<String, Object> params = params();
-		long total = jdbc.sql(ACCOUNTS + "SELECT count(*) FROM rows WHERE declining OR NOT :onlyDeclining")
-				.params(params).param("onlyDeclining", onlyDeclining).query(Long.class).single();
-		List<AccountRow> rows = jdbc.sql(ACCOUNTS + """
-				SELECT * FROM rows WHERE declining OR NOT :onlyDeclining
-				ORDER BY CASE WHEN :onlyDeclining THEN active::numeric / previous END, name, account_id
-				LIMIT :size OFFSET :offset""")
-				.params(params).param("onlyDeclining", onlyDeclining).param("size", size)
-				.param("offset", (long) (page - 1) * size)
+		params.put("onlyDeclining", onlyDeclining);
+		params.put("search", search);
+		String matches = """
+				FROM rows WHERE (declining OR NOT :onlyDeclining)
+				     AND (strpos(lower(name), lower(:search)) > 0 OR strpos(lower(account_id), lower(:search)) > 0)
+				""";
+		long total = jdbc.sql(ACCOUNTS + "SELECT count(*) " + matches).params(params).query(Long.class).single();
+		boolean descending = sort.startsWith("-");
+		String order = SORTS.get(descending ? sort.substring(1) : sort) + (descending ? " DESC" : " ASC");
+		List<AccountRow> rows = jdbc.sql(ACCOUNTS + "SELECT * " + matches + "ORDER BY " + order
+				+ " NULLS LAST, name, account_id LIMIT :size OFFSET :offset")
+				.params(params).param("size", size).param("offset", (long) (page - 1) * size)
 				.query((rs, row) -> accountRow(rs)).list();
-		return new AccountPage(rows, total, page, size);
+		Map<String, long[]> weeks = weeks(rows.stream().map(AccountRow::id).toList(), params);
+		return new AccountPage(rows.stream().map(a -> new ListedAccount(a.id, a.name, a.activeUsers,
+				a.previousActiveUsers, a.declining, a.lastActiveAt, weeks.get(a.id))).toList(), total, page, size);
+	}
+
+	private Map<String, long[]> weeks(List<String> accounts, Map<String, Object> params) {
+		Map<String, long[]> weeks = new LinkedHashMap<>();
+		accounts.forEach(id -> weeks.put(id, new long[8]));
+		if (!accounts.isEmpty()) {
+			jdbc.sql("""
+					SELECT account_id, (day - :previousFrom::date) / 7 AS week, count(DISTINCT user_id) AS active
+					FROM daily_activity
+					WHERE workspace_id = :workspace AND account_id IN (:accounts)
+					     AND day BETWEEN :previousFrom AND :currentTo
+					GROUP BY 1, 2""").params(params).param("accounts", accounts)
+					.query(rs -> {
+						weeks.get(rs.getString("account_id"))[rs.getInt("week")] = rs.getLong("active");
+					});
+		}
+		return weeks;
 	}
 
 	public Optional<AccountDetails> account(String id) {

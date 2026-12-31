@@ -15,7 +15,12 @@ export function addDays(day: string, days: number): string {
 }
 
 export function change(now: number, before: number): string {
-  if (before === 0) return now === 0 ? 'No change' : 'New activity'
+  if (before === 0) return now === 0 ? '0%' : 'New'
   const percent = Math.round(((now - before) / before) * 100)
-  return percent === 0 ? 'No change' : percent < 0 ? `Down ${-percent}%` : `Up ${percent}%`
+  return percent === 0 ? '0%' : percent < 0 ? `−${-percent}%` : `+${number.format(percent)}%`
+}
+
+export function ago(instant: string, today: string): string {
+  const days = Math.round((Date.parse(today) - Date.parse(instant.slice(0, 10))) / 86_400_000)
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`
 }

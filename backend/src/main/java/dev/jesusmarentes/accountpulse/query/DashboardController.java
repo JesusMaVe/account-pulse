@@ -39,11 +39,15 @@ class DashboardController {
 
 	@GetMapping("/accounts")
 	ActivityQueries.AccountPage accounts(@RequestParam(defaultValue = "false") boolean declining,
+			@RequestParam(defaultValue = "") String search, @RequestParam(defaultValue = "change") String sort,
 			@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
 		if (page < 1 || size < 1 || size > 100) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page starts at 1 and size goes from 1 to 100");
 		}
-		return queries.accounts(declining, page, size);
+		if (!ActivityQueries.SORTS.containsKey(sort.startsWith("-") ? sort.substring(1) : sort)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown sort");
+		}
+		return queries.accounts(declining, search.strip(), sort, page, size);
 	}
 
 	/** The ID goes in the query string because it can contain slashes. */

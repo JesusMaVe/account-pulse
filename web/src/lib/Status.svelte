@@ -7,7 +7,7 @@
 {#if error === undefined}
   <p class="muted loading" role="status">Loading</p>
 {:else if error instanceof HttpError && error.status === 404}
-  <p role="alert">This account does not exist, or it has no events yet. <a href="/">See all declining accounts</a></p>
+  <p role="alert">This account does not exist, or it has no events yet. <a href="/">See all accounts</a></p>
 {:else}
   <div role="alert">
     <p>The data could not be loaded. Check your connection and try again.</p>

@@ -7,12 +7,14 @@ import { go } from '../lib/router.svelte'
 
 const periods = { previousFrom: '2027-04-20', previousTo: '2027-05-17', currentFrom: '2027-05-18', currentTo: '2027-06-14' }
 const account = (id: string, before: number, now: number) => ({
-  id, name: `${id} Inc`, activeUsers: now, previousActiveUsers: before, declining: now <= before * 0.7, lastActiveAt: '2027-06-14T10:00:00Z',
+  id, name: `${id} Inc`, activeUsers: now, previousActiveUsers: before, declining: now <= before * 0.7, lastActiveAt: '2027-06-14T10:00:00Z', weeks: [4, 4, 4, 4, 2, 2, 2, 2],
 })
 const day = (day: string) => ({ day, events: 5, activeUsers: 2 })
 const responses: Record<string, (params: URLSearchParams) => unknown> = {
   overview: () => ({
-    workspace: 'Demo', today: '2027-06-15', periods, events: ['login', 'report.exported'],
+    workspace: 'Demo', today: '2027-06-15', periods,
+    summary: { activeUsers: 11, previousActiveUsers: 20, events: 14, previousEvents: 21, accounts: 36, declining: 1 },
+    events: ['login', 'report.exported'],
     accounts: [{ id: 'acme', name: 'Acme Inc' }, { id: 'borealis', name: 'Borealis Inc' }],
   }),
   accounts: (params) => params.get('declining') === 'true'
@@ -43,18 +45,50 @@ const open = (href: string) => {
 }
 const lastTrends = () => Object.fromEntries(requests.filter((url) => url.pathname === '/api/trends').at(-1)!.searchParams)
 
-test('lists declining accounts, then all of them page by page, and keeps it in the URL', async () => {
-  open('/')
-  await screen.findByRole('heading', { name: '1 account is losing end users' })
-  expect(screen.getByRole('link', { name: 'acme Inc' }).getAttribute('href')).toBe('/account?id=acme')
+const lastAccounts = () => Object.fromEntries(requests.filter((url) => url.pathname === '/api/accounts').at(-1)!.searchParams)
 
-  await userEvent.click(screen.getByRole('radio', { name: 'All accounts' }))
-  await screen.findByRole('heading', { name: '36 accounts' })
-  expect(location.search).toBe('?show=all')
+test('sums up the workspace and lists the accounts that fell the most first', async () => {
+  open('/')
+  await screen.findByRole('heading', { name: 'Accounts' })
+  expect((await screen.findByText('Active end users')).parentElement!.textContent).toMatch(/11\s*−45% from 20/)
+  expect(lastAccounts()).toEqual({ declining: 'false', search: '', sort: 'change', page: '1' })
+  const row = screen.getByRole('row', { name: /acme Inc/ })
+  expect(row.textContent).toMatch(/4\s*2\s*−50%\s*Yesterday/)
+  expect(within(row).getByRole('link').getAttribute('href')).toBe('/account?id=acme')
+})
+
+test('sorts, filters and turns pages, and keeps it in the URL', async () => {
+  open('/')
+  await userEvent.click(await screen.findByRole('button', { name: 'Users now' }))
+  await waitFor(() => expect(lastAccounts().sort).toBe('-users'))
+  expect(screen.getByRole('columnheader', { name: 'Users now' }).getAttribute('aria-sort')).toBe('descending')
+  await userEvent.click(screen.getByRole('button', { name: 'Users now' }))
+  await waitFor(() => expect(lastAccounts().sort).toBe('users'))
 
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Pages of accounts' })).getByRole('link', { name: 'Next page' }))
   await screen.findByRole('link', { name: 'zephyr Inc' })
-  expect(location.search).toBe('?show=all&page=2')
+  expect(location.search).toBe('?sort=users&page=2')
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Declining' }))
+  await waitFor(() => expect(lastAccounts()).toMatchObject({ declining: 'true', page: '1' }))
+  expect(location.search).toBe('?show=declining&sort=users')
+})
+
+test('searches while typing, and an account leads back to the same list', async () => {
+  open('/')
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Search accounts' }), 'acm')
+  await waitFor(() => expect(lastAccounts().search).toBe('acm'))
+  expect(requests.filter((url) => url.searchParams.get('search')).length).toBe(1)
+  await userEvent.click(screen.getByRole('link', { name: 'acme Inc' }))
+  expect((await screen.findByRole('link', { name: 'Back to accounts' })).getAttribute('href')).toBe('/?q=acm')
+})
+
+test('remembers the theme', async () => {
+  open('/')
+  await userEvent.click(screen.getByRole('button', { name: 'Use the dark theme' }))
+  expect([document.documentElement.dataset.theme, localStorage.getItem('theme')]).toEqual(['dark', 'dark'])
+  await userEvent.click(screen.getByRole('button', { name: 'Use the light theme' }))
+  expect([document.documentElement.dataset.theme, localStorage.getItem('theme')]).toEqual(['light', 'light'])
 })
 
 test('each chart of an account has its own table', async () => {
@@ -70,7 +104,8 @@ test('trends start with the filters of the URL and default to the latest 90 comp
   await screen.findByRole('heading', { name: 'Events per day' })
   expect(lastTrends()).toEqual({ from: '2027-03-17', to: '2027-06-14', event: '', account: 'borealis' })
   expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Account' }).value).toBe('Borealis Inc')
-  expect(screen.getByRole('radio', { name: '90 days' })).toHaveProperty('ariaChecked', 'true')
+  expect(screen.getByRole('combobox', { name: 'Period' }).textContent).toContain('Last 90 days')
+  expect(screen.queryByRole('textbox', { name: 'First day (UTC)' })).toBeNull()
 })
 
 test('every filter can be used with the keyboard', async () => {
@@ -85,12 +120,13 @@ test('every filter can be used with the keyboard', async () => {
   await userEvent.type(search, 'bor{ArrowDown}{Enter}')
   await waitFor(() => expect(lastTrends().account).toBe('borealis'))
 
-  const first = screen.getByRole('textbox', { name: 'First day (UTC)' })
+  screen.getByRole('combobox', { name: 'Period' }).focus()
+  await userEvent.keyboard('{Enter}{End}{Enter}')
+  const first = await screen.findByRole('textbox', { name: 'First day (UTC)' })
   await userEvent.clear(first)
   await userEvent.type(first, '6/1/2027{Enter}')
   await waitFor(() => expect(lastTrends().from).toBe('2027-06-01'))
   expect(location.search).toBe('?event=login&account=borealis&from=2027-06-01&to=2027-06-14')
-  expect(screen.queryByRole('radio', { checked: true })).toBeNull()
 })
 
 test('the filters show the previous charts until the new ones arrive', async () => {
@@ -102,7 +138,8 @@ test('the filters show the previous charts until the new ones arrive', async () 
     await new Promise<void>((resolve) => (answer = resolve))
     return real(path)
   })
-  await userEvent.click(screen.getByRole('radio', { name: '28 days' }))
+  screen.getByRole('combobox', { name: 'Period' }).focus()
+  await userEvent.keyboard('{Enter}{Home}{Enter}')
   expect(screen.getByRole('heading', { name: 'Events per day' })).toBeTruthy()
   expect(document.querySelector('[aria-busy="true"]')).toBeTruthy()
   answer()
@@ -118,7 +155,7 @@ test('an agent can find and change every filter', async () => {
   const result = await agent.act({
     steps: [
       { ref: 'Event', action: 'setValue', args: ['report.exported'] },
-      { ref: 'Latest days', action: 'setValue', args: ['28 days'] },
+      { ref: 'Period', action: 'setValue', args: ['Last 28 days'] },
     ],
   })
   expect(result.ok, result.error?.message).toBe(true)
