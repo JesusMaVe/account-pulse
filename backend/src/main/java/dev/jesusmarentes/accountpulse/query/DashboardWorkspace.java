@@ -1,39 +1,37 @@
 package dev.jesusmarentes.accountpulse.query;
 
-import dev.jesusmarentes.accountpulse.config.AppProperties;
 import dev.jesusmarentes.accountpulse.config.CurrentWorkspace;
+import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** The Workspace that the dashboard shows. It comes from the server's configuration until there is a login (#23). */
+/** The Workspace that a Member is looking at. */
 @Component
 @Profile("api")
 public class DashboardWorkspace {
 
 	private final JdbcTemplate jdbc;
-	private final String slug;
 
-	@Autowired
-	DashboardWorkspace(JdbcTemplate jdbc, AppProperties properties) {
-		this(jdbc, properties.dashboardWorkspace());
-	}
-
-	public DashboardWorkspace(JdbcTemplate jdbc, String slug) {
+	public DashboardWorkspace(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
-		this.slug = slug;
 	}
 
-	UUID id() {
-		return jdbc.queryForList("SELECT id FROM workspaces WHERE slug = ?", UUID.class, slug).stream().findFirst()
-				.orElseThrow(() -> new IllegalStateException("The dashboard workspace does not exist: " + slug));
+	/**
+	 * The one with this slug, or the first by name if it is null. Empty if the Member does not belong to it. Checked on
+	 * every request, so removing a Member takes effect at once.
+	 */
+	Optional<UUID> find(String email, String slug) {
+		return jdbc.queryForList("""
+				SELECT w.id FROM workspaces w JOIN workspace_members wm ON wm.workspace_id = w.id
+				JOIN members m ON m.id = wm.member_id
+				WHERE m.email = ? AND w.slug = coalesce(?::text, w.slug) ORDER BY w.name, w.slug LIMIT 1""", UUID.class,
+				email, slug).stream().findFirst();
 	}
 
-	/** Also lets the current transaction see it: every query needs its ID, so none can forget. */
-	UUID enter() {
-		UUID id = id();
+	/** Lets the current transaction see it. Returns the ID, for the query that follows. */
+	UUID enter(UUID id) {
 		CurrentWorkspace.set(jdbc, id);
 		// Until the transaction ends. A plan made without the dates expects a few rows instead of hundreds of thousands,
 		// and with little memory the users are sorted on disk.

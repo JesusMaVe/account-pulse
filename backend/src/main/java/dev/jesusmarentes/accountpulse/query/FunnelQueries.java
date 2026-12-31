@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -17,11 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class FunnelQueries {
 
 	private final JdbcClient jdbc;
-	private final DashboardWorkspace workspace;
+	private final DashboardWorkspace workspaces;
 
-	public FunnelQueries(JdbcClient jdbc, DashboardWorkspace workspace) {
+	public FunnelQueries(JdbcClient jdbc, DashboardWorkspace workspaces) {
 		this.jdbc = jdbc;
-		this.workspace = workspace;
+		this.workspaces = workspaces;
 	}
 
 	public enum Unit {
@@ -41,9 +42,9 @@ public class FunnelQueries {
 	 * following steps, so it is the only one worth keeping, and one pass over the sorted Events per step is enough.
 	 */
 	@Transactional(readOnly = true)
-	public List<Step> funnel(List<String> events, LocalDate from, LocalDate to, int windowDays, Unit unit) {
+	public List<Step> funnel(UUID workspace, List<String> events, LocalDate from, LocalDate to, int windowDays, Unit unit) {
 		Map<String, Object> params = new HashMap<>();
-		params.put("workspace", workspace.enter());
+		params.put("workspace", workspaces.enter(workspace));
 		params.put("names", events);
 		params.put("from", from.atStartOfDay().atOffset(ZoneOffset.UTC));
 		params.put("until", to.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC));

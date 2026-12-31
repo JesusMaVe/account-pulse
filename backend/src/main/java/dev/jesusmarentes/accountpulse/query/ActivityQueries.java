@@ -25,12 +25,12 @@ public class ActivityQueries {
 
 	private final JdbcClient jdbc;
 	private final Clock clock;
-	private final DashboardWorkspace workspace;
+	private final DashboardWorkspace workspaces;
 
-	ActivityQueries(JdbcClient jdbc, Clock clock, DashboardWorkspace workspace) {
+	ActivityQueries(JdbcClient jdbc, Clock clock, DashboardWorkspace workspaces) {
 		this.jdbc = jdbc;
 		this.clock = clock;
-		this.workspace = workspace;
+		this.workspaces = workspaces;
 	}
 
 	/** The latest 28 complete Days and the 28 before them. */
@@ -106,11 +106,11 @@ public class ActivityQueries {
 	}
 
 	@Transactional(readOnly = true)
-	public Overview overview() {
-		UUID workspace = this.workspace.enter();
+	public Overview overview(UUID workspace) {
+		workspaces.enter(workspace);
 		return new Overview(
 				jdbc.sql("SELECT name FROM workspaces WHERE id = ?").param(workspace).query(String.class).single(),
-				today(), Periods.before(today()), summary(),
+				today(), Periods.before(today()), summary(workspace),
 				jdbc.sql("SELECT DISTINCT feature FROM feature_first_uses WHERE workspace_id = ? ORDER BY 1")
 						.param(workspace).query(String.class).list(),
 				jdbc.sql("""
@@ -119,14 +119,14 @@ public class ActivityQueries {
 						.query((rs, row) -> new Option(rs.getString("id"), rs.getString("name"))).list());
 	}
 
-	private Summary summary() {
+	private Summary summary(UUID workspace) {
 		return jdbc.sql(ACCOUNTS + """
 				SELECT count(DISTINCT user_id) FILTER (WHERE events IS NOT NULL) AS active,
 				       count(DISTINCT user_id) FILTER (WHERE previous_events IS NOT NULL) AS previous,
 				       coalesce(sum(events), 0) AS events, coalesce(sum(previous_events), 0) AS previous_events,
 				       (SELECT count(*) FROM rows) AS accounts,
 				       (SELECT count(*) FROM rows WHERE declining) AS declining
-				FROM by_user""").params(params())
+				FROM by_user""").params(params(workspace))
 				.query((rs, row) -> new Summary(rs.getLong("active"), rs.getLong("previous"), rs.getLong("events"),
 						rs.getLong("previous_events"), rs.getLong("accounts"), rs.getLong("declining")))
 				.single();
@@ -134,7 +134,7 @@ public class ActivityQueries {
 
 	/** One row per Day, including those with no activity. Null filters match everything. */
 	@Transactional(readOnly = true)
-	public List<DayActivity> trends(LocalDate from, LocalDate to, String event, String account) {
+	public List<DayActivity> trends(UUID workspace, LocalDate from, LocalDate to, String event, String account) {
 		return jdbc.sql("""
 				WITH by_user AS (
 				    SELECT day, user_id, sum(events) AS events FROM daily_activity
@@ -149,7 +149,7 @@ public class ActivityQueries {
 				FROM generate_series(:from::timestamp, :to::timestamp, interval '1 day') d
 				LEFT JOIN by_day ON by_day.day = d::date
 				ORDER BY 1""")
-				.param("from", from).param("to", to).param("workspace", workspace.enter()).param("event", event)
+				.param("from", from).param("to", to).param("workspace", workspaces.enter(workspace)).param("event", event)
 				.param("account", account)
 				.query((rs, row) -> new DayActivity(rs.getObject("day", LocalDate.class), rs.getLong("events"),
 						rs.getLong("active")))
@@ -158,8 +158,8 @@ public class ActivityQueries {
 
 	/** Sorted by one of SORTS, descending if it starts with a minus sign. The search looks in names and IDs. */
 	@Transactional(readOnly = true)
-	public AccountPage accounts(boolean onlyDeclining, String search, String sort, int page, int size) {
-		Map<String, Object> params = params();
+	public AccountPage accounts(UUID workspace, boolean onlyDeclining, String search, String sort, int page, int size) {
+		Map<String, Object> params = params(workspace);
 		params.put("onlyDeclining", onlyDeclining);
 		params.put("search", search);
 		String matches = """
@@ -203,8 +203,8 @@ public class ActivityQueries {
 	}
 
 	@Transactional(readOnly = true)
-	public Optional<AccountDetails> account(String id) {
-		Map<String, Object> params = params();
+	public Optional<AccountDetails> account(UUID workspace, String id) {
+		Map<String, Object> params = params(workspace);
 		params.put("account", id);
 		record Found(AccountRow row, Instant firstActiveAt) {
 		}
@@ -239,7 +239,7 @@ public class ActivityQueries {
 				.query((rs, row) -> new UserActivity(rs.getString("user_id"), rs.getLong("events"),
 						rs.getObject("last_day", LocalDate.class))).list();
 		return Optional.of(new AccountDetails(found.get().row, found.get().firstActiveAt, periods,
-				trends(periods.previousFrom, periods.currentTo, null, id), features, users));
+				trends(workspace, periods.previousFrom, periods.currentTo, null, id), features, users));
 	}
 
 	private static String status(Instant firstUsed, long events, long previous, Periods periods) {
@@ -253,10 +253,10 @@ public class ActivityQueries {
 		return previous > 0 ? "dropped" : "unused";
 	}
 
-	private Map<String, Object> params() {
+	private Map<String, Object> params(UUID workspace) {
 		Periods periods = Periods.before(today());
 		Map<String, Object> params = new java.util.HashMap<>();
-		params.put("workspace", workspace.enter());
+		params.put("workspace", workspaces.enter(workspace));
 		params.put("previousFrom", periods.previousFrom);
 		params.put("currentFrom", periods.currentFrom);
 		params.put("currentTo", periods.currentTo);

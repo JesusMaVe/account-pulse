@@ -48,6 +48,12 @@ KAFKA_BOOTSTRAP_SERVERS=${{kafka.RAILWAY_PRIVATE_DOMAIN}}:9092
 REDIS_URL=redis://${{redis.RAILWAY_PRIVATE_DOMAIN}}:6379
 ```
 
+Only `api`, to let anyone open the demo:
+
+```
+DEMO_MEMBER=demo@example.com
+```
+
 `simulator`:
 
 ```
@@ -62,6 +68,7 @@ Run the commands inside the `api` service, which has access to the database:
 ```sh
 railway ssh --service api
 SPRING_PROFILES_ACTIVE=admin java -jar account-pulse.jar create-workspace demo "Fieldnote (simulated data)"
+SPRING_PROFILES_ACTIVE=admin java -jar account-pulse.jar create-member demo demo@example.com
 SPRING_PROFILES_ACTIVE=admin java -jar account-pulse.jar create-key demo import
 SPRING_PROFILES_ACTIVE=admin java -jar account-pulse.jar create-key demo ingestion https://<api domain>
 ```

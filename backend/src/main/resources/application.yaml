@@ -53,6 +53,10 @@ spring:
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  # Sessions are in memory: a deployment signs everyone out.
+  servlet.session:
+    timeout: 12h
+    cookie: { http-only: true, same-site: lax, secure: "${accountpulse.secure-cookies}" }
   forward-headers-strategy: framework
 management:
   endpoints.web.exposure.include: health
@@ -61,8 +65,10 @@ management:
   health.redis.enabled: false
 
 accountpulse:
-  # The only workspace the dashboard shows until there is a login (#23).
-  dashboard-workspace: ${DASHBOARD_WORKSPACE:demo}
+  # Email of the member that anyone can sign in as, without a password. Empty: there is no public demo.
+  demo-member: ${DEMO_MEMBER:}
+  # Browsers only send these cookies over HTTPS, or to localhost in most of them.
+  secure-cookies: ${SECURE_COOKIES:true}
   # How late the dashboard can be. Funnels take about a second with 2 million events.
   query-cache-ttl: ${QUERY_CACHE_TTL:60s}
   key-cache-ttl: 30s
@@ -74,6 +80,8 @@ accountpulse:
   # Requests per API key. Each one carries up to 500 events.
   ingestion-limit: { per-second: 20, burst: 200 }
   import-limit: { per-second: 100, burst: 1000 }
+  # Attempts to sign in, per email.
+  login-limit: { per-second: 1, burst: 10 }
 
 ---
 spring:

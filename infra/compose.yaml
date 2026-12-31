@@ -63,6 +63,9 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/accountpulse
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       REDIS_URL: redis://redis:6379
+      DEMO_MEMBER: demo@example.com
+      # Safari does not send secure cookies to http://localhost.
+      SECURE_COOKIES: "false"
     ports: ["127.0.0.1:8080:8080"]
     mem_limit: 512m
     depends_on:

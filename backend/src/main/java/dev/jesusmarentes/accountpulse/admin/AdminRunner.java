@@ -4,13 +4,18 @@ import dev.jesusmarentes.accountpulse.ingest.ApiKey;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -27,9 +32,13 @@ public class AdminRunner implements ApplicationRunner {
 			  create-key <workspace> ingestion <origin>[,<origin>...]
 			  create-key <workspace> import
 			  revoke-key <prefix>
+			  create-member <workspace> <email>           can see the workspace in the dashboard
+			  remove-member <workspace> <email>
+			  reset-password <email>
 			  set-account-names <workspace> <file.json>   {"account_id": "Name", ...}
 			  rebuild-rollups <workspace>""";
 
+	private static final PasswordEncoder PASSWORDS = new BCryptPasswordEncoder();
 	private final JdbcClient jdbc;
 
 	AdminRunner(JdbcClient jdbc) {
@@ -63,6 +72,27 @@ public class AdminRunner implements ApplicationRunner {
 			}
 			return "Revoked. It stops working in less than a minute";
 		}
+		if (command.equals("create-member") && count == 2) {
+			return createMember(workspace(args.get(1)), args.get(2).toLowerCase(Locale.ROOT));
+		}
+		if (command.equals("remove-member") && count == 2) {
+			int removed = jdbc.sql("""
+					DELETE FROM workspace_members WHERE workspace_id = ?
+					AND member_id = (SELECT id FROM members WHERE email = ?)""")
+					.param(workspace(args.get(1))).param(args.get(2).toLowerCase(Locale.ROOT)).update();
+			if (removed == 0) {
+				throw new IllegalArgumentException(args.get(2) + " is not a member of " + args.get(1));
+			}
+			return "Removed. They can no longer see the workspace";
+		}
+		if (command.equals("reset-password") && count == 1) {
+			String password = newPassword();
+			if (jdbc.sql("UPDATE members SET password_hash = ? WHERE email = ?").param(PASSWORDS.encode(password))
+					.param(args.get(1).toLowerCase(Locale.ROOT)).update() == 0) {
+				throw new IllegalArgumentException("There is no member " + args.get(1));
+			}
+			return "Password: " + password + "\nSessions that are already open last until the API restarts";
+		}
 		if (command.equals("set-account-names") && count == 2) {
 			UUID workspaceId = workspace(args.get(1));
 			JsonNode names = JsonMapper.shared().readTree(Files.readString(Path.of(args.get(2))));
@@ -78,6 +108,26 @@ public class AdminRunner implements ApplicationRunner {
 					.query(Long.class).single() + " rows";
 		}
 		throw new IllegalArgumentException(USAGE);
+	}
+
+	private String createMember(UUID workspaceId, String email) {
+		if (!email.matches("[^@\\s]+@[^@\\s]+")) {
+			throw new IllegalArgumentException("Not an email: " + email);
+		}
+		String password = newPassword();
+		boolean isNew = jdbc.sql("INSERT INTO members (email, password_hash) VALUES (?, ?) ON CONFLICT DO NOTHING")
+				.param(email).param(PASSWORDS.encode(password)).update() > 0;
+		jdbc.sql("""
+				INSERT INTO workspace_members (workspace_id, member_id) SELECT ?, id FROM members WHERE email = ?
+				ON CONFLICT DO NOTHING""").param(workspaceId).param(email).update();
+		return isNew ? "Password: " + password + "\nIt is not stored and cannot be shown again"
+				: "Added to the workspace. The password is the one they already had";
+	}
+
+	private static String newPassword() {
+		byte[] bytes = new byte[18];
+		new SecureRandom().nextBytes(bytes);
+		return Base64.getUrlEncoder().encodeToString(bytes);
 	}
 
 	private String createKey(UUID workspaceId, String permission, String[] origins) {

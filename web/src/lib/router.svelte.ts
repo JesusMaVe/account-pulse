@@ -22,7 +22,11 @@ export const route = {
 }
 
 export function go(href: string, { replace = false } = {}) {
-  history[replace ? 'replaceState' : 'pushState'](null, '', href)
+  const url = new URL(href, location.href)
+  // Links inside the app do not say which workspace they are for: it stays the same.
+  const workspace = route.param('workspace')
+  if (workspace && !url.searchParams.has('workspace')) url.searchParams.set('workspace', workspace)
+  history[replace ? 'replaceState' : 'pushState'](null, '', url)
   visit()
 }
 

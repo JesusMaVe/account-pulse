@@ -27,14 +27,24 @@ const responses: Record<string, (params: URLSearchParams) => unknown> = {
   }),
   trends: () => [day('2027-06-13'), day('2027-06-14')],
 }
+let me = { email: 'demo@example.com' as string | null, demo: true, csrfToken: 'token', workspaces: [{ slug: 'demo', name: 'Demo' }] }
 const requests: URL[] = []
 const agent = createAgent()
 
 beforeEach(() => {
   requests.length = 0
-  vi.stubGlobal('fetch', async (path: string) => {
+  me = { email: 'demo@example.com', demo: true, csrfToken: 'token', workspaces: [{ slug: 'demo', name: 'Demo' }] }
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const url = new URL(path, location.origin)
     requests.push(url)
+    if (init?.method === 'POST') {
+      expect(new Headers(init.headers).get('X-XSRF-TOKEN')).toBe('token')
+      if (url.pathname === '/api/login' && JSON.parse(String(init.body)).password !== 'secret') return new Response(null, { status: 401 })
+      me = { ...me, email: url.pathname === '/api/logout' ? null : 'demo@example.com' }
+      return new Response(null, { status: 204 })
+    }
+    if (url.pathname === '/api/session') return Response.json(me)
+    if (!me.email) return new Response(null, { status: 401 })
     return Response.json(responses[url.pathname.replace('/api/', '')](url.searchParams))
   })
 })
@@ -43,9 +53,14 @@ const open = (href: string) => {
   go(href)
   render(App)
 }
-const lastTrends = () => Object.fromEntries(requests.filter((url) => url.pathname === '/api/trends').at(-1)!.searchParams)
-
-const lastAccounts = () => Object.fromEntries(requests.filter((url) => url.pathname === '/api/accounts').at(-1)!.searchParams)
+/** Without the workspace, which every request has. */
+function last(path: string) {
+  const { workspace, ...params } = Object.fromEntries(requests.filter((url) => url.pathname === path).at(-1)!.searchParams)
+  expect(workspace).toBeTruthy()
+  return params
+}
+const lastTrends = () => last('/api/trends')
+const lastAccounts = () => last('/api/accounts')
 
 test('sums up the workspace and lists the accounts that fell the most first', async () => {
   open('/')
@@ -160,4 +175,43 @@ test('an agent can find and change every filter', async () => {
   })
   expect(result.ok, result.error?.message).toBe(true)
   await waitFor(() => expect(lastTrends()).toMatchObject({ event: 'report.exported', from: '2027-05-18', to: '2027-06-14' }))
+})
+
+test('asks to sign in, says what went wrong, and opens the page of the URL', async () => {
+  me.email = null
+  open('/trends')
+  const form = within(await screen.findByRole('form', { name: 'Sign in' }))
+  expect(screen.queryByRole('navigation')).toBeNull()
+  await userEvent.type(form.getByLabelText('Email'), 'demo@example.com')
+  await userEvent.type(form.getByLabelText('Password'), 'wrong{Enter}')
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The email or the password is wrong.'))
+  await userEvent.clear(form.getByLabelText('Password'))
+  await userEvent.type(form.getByLabelText('Password'), 'secret{Enter}')
+  await screen.findByRole('heading', { name: 'Events per day' })
+  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Open the demo' }))
+  await screen.findByRole('row', { name: /acme Inc/ })
+})
+
+test('an expired session leads to signing in again', async () => {
+  open('/')
+  await screen.findByRole('row', { name: /acme Inc/ })
+  me.email = null
+  await userEvent.click(screen.getByRole('radio', { name: 'Declining' }))
+  await screen.findByRole('form', { name: 'Sign in' })
+})
+
+test('changes workspace, keeps it while browsing, and explains one that is not visible', async () => {
+  me.workspaces.push({ slug: 'second', name: 'Second' })
+  open('/')
+  const picker = await screen.findByRole('combobox', { name: 'Workspace' })
+  picker.focus()
+  await userEvent.keyboard('{Enter}{ArrowDown}{Enter}')
+  await waitFor(() => expect(requests.filter((url) => url.pathname === '/api/accounts').at(-1)!.searchParams.get('workspace')).toBe('second'))
+  await userEvent.click(screen.getByRole('link', { name: 'Trends' }))
+  await screen.findByRole('heading', { name: 'Events per day' })
+  expect(location.search).toBe('?workspace=second')
+  go('/?workspace=secret')
+  await userEvent.click(await screen.findByRole('link', { name: 'Open Demo' }))
+  await screen.findByRole('row', { name: /acme Inc/ })
 })

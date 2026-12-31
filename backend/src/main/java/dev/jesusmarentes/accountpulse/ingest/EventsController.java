@@ -1,5 +1,7 @@
 package dev.jesusmarentes.accountpulse.ingest;
 
+import dev.jesusmarentes.accountpulse.config.AppProperties;
+import dev.jesusmarentes.accountpulse.config.RateLimiter;
 import dev.jesusmarentes.accountpulse.event.Event;
 import dev.jesusmarentes.accountpulse.event.EventMessage;
 import dev.jesusmarentes.accountpulse.event.EventParser;
@@ -41,12 +43,15 @@ public class EventsController {
 	private final ApiKeys keys;
 	private final RateLimiter limiter;
 	private final EventPublisher publisher;
+	private final AppProperties properties;
 	private final Clock clock;
 
-	EventsController(ApiKeys keys, RateLimiter limiter, EventPublisher publisher, Clock clock) {
+	EventsController(ApiKeys keys, RateLimiter limiter, EventPublisher publisher, AppProperties properties,
+			Clock clock) {
 		this.keys = keys;
 		this.limiter = limiter;
 		this.publisher = publisher;
+		this.properties = properties;
 		this.clock = clock;
 	}
 
@@ -82,7 +87,8 @@ public class EventsController {
 			return error(HttpStatus.FORBIDDEN, origin, "origin_not_allowed", "This origin is not allowed for the key");
 		}
 
-		Duration wait = limiter.check(key);
+		Duration wait = limiter.check(key.id().toString(),
+				key.isImport() ? properties.importLimit() : properties.ingestionLimit());
 		if (!wait.isZero()) {
 			// Rounded up, or the client would come back too early.
 			return cors(ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER,

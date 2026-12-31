@@ -1,18 +1,15 @@
-package dev.jesusmarentes.accountpulse.ingest;
+package dev.jesusmarentes.accountpulse.config;
 
-import dev.jesusmarentes.accountpulse.config.AppProperties;
 import dev.jesusmarentes.accountpulse.config.AppProperties.Limit;
-import dev.jesusmarentes.accountpulse.config.OptionalRedis;
 import java.time.Duration;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Limits how often each key can send. If Redis does not answer, requests pass: losing Events is worse than going
- * without a limit for a while.
+ * Limits how often something can happen. If Redis does not answer, everything passes: losing Events is worse than
+ * going without a limit for a while.
  */
 @Component
 @Profile("api")
@@ -37,20 +34,13 @@ public class RateLimiter {
 			return 0""", Long.class);
 
 	private final OptionalRedis redis;
-	private final AppProperties properties;
 
-	public RateLimiter(OptionalRedis redis, AppProperties properties) {
+	public RateLimiter(OptionalRedis redis) {
 		this.redis = redis;
-		this.properties = properties;
 	}
 
 	/** How long the client has to wait, or zero if the request can pass. */
-	public Duration check(ApiKey key) {
-		Limit limit = key.isImport() ? properties.importLimit() : properties.ingestionLimit();
-		return check(key.id(), limit);
-	}
-
-	Duration check(UUID key, Limit limit) {
+	public Duration check(String key, Limit limit) {
 		return Duration.ofMillis(redis.call(r -> r.execute(SCRIPT, List.of("rate:" + key),
 				String.valueOf(limit.perSecond()), String.valueOf(limit.burst())), 0L));
 	}
