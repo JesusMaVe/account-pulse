@@ -4,8 +4,9 @@
   import { api } from './lib/api'
   import { followLinks, route } from './lib/router.svelte'
   import Status from './lib/Status.svelte'
-  import Trends from './lib/Trends.svelte'
 
+  // Its calendar and search are most of the JavaScript, and the other screens don't need them.
+  const trends = () => Promise.all([import('./lib/Trends.svelte'), api.overview()])
   const overview = api.overview()
   const title = $derived(route.path === '/trends' ? 'Trends' : route.path === '/account' ? 'Account' : 'Accounts')
 </script>
@@ -24,7 +25,7 @@
 
 <main>
   {#if route.path === '/trends'}
-    {#await overview}<Status />{:then data}<Trends overview={data} />{:catch error}<Status {error} />{/await}
+    {#await trends()}<Status />{:then [{ default: Trends }, data]}<Trends overview={data} />{:catch error}<Status {error} />{/await}
   {:else if route.path === '/account'}
     <AccountView />
   {:else}

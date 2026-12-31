@@ -1,20 +1,24 @@
 <script lang="ts">
+  import { Button } from '@ui-sdk/svelte/button'
   import { HttpError } from './api'
   let { error = undefined }: { error?: unknown } = $props()
 </script>
 
 {#if error === undefined}
-  <p class="muted" role="status">Loading</p>
+  <p class="muted loading" role="status">Loading</p>
 {:else if error instanceof HttpError && error.status === 404}
   <p role="alert">This account does not exist, or it has no events yet. <a href="/">See all declining accounts</a></p>
 {:else}
-  <p role="alert">
-    The data could not be loaded. Check your connection, then
-    <button type="button" onclick={() => location.reload()}>reload the page</button>
-  </p>
+  <div role="alert">
+    <p>The data could not be loaded. Check your connection and try again.</p>
+    <Button onclick={() => location.reload()}>Reload the page</Button>
+  </div>
 {/if}
 
 <style>
   p { padding: 2rem 0; }
-  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  div p { padding-bottom: 1rem; }
+  /* Most loads finish before this shows, so it does not flash. */
+  .loading { animation: appear 150ms ease 300ms backwards; }
+  @keyframes appear { from { opacity: 0; } }
 </style>

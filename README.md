@@ -11,7 +11,7 @@ SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──
 | Folder | Contents |
 |---|---|
 | `backend/` | Java 17 and Spring Boot. One codebase that starts as `api`, `worker` or `admin` depending on the profile |
-| `web/` | Svelte 5 dashboard, served by the API as static files |
+| `web/` | Svelte 5 dashboard with [ui-sdk](https://ui-sdk.dev) components, served by the API as static files |
 | `simulator/` | Generates the activity of a fictional SaaS and sends it through the API |
 | `infra/` | Docker Compose for the local environment |
 | `docs/` | [Ingestion](docs/ingestion.md), [deployment](docs/deployment.md) and [decisions](docs/adr) |
@@ -57,7 +57,7 @@ cd web && npm install && npm run dev                                     # port 
 | Check | Command |
 |---|---|
 | Backend, against real PostgreSQL and Kafka | `cd backend && ./mvnw verify` |
-| Dashboard | `cd web && npm run check && npm run build` |
+| Dashboard | `cd web && npm run check && npm test && npm run build` |
 | Simulator | `cd simulator && npm test` |
 
 `bin/admin` runs the administration commands without Docker, after `./mvnw package`.

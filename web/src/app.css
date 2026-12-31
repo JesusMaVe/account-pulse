@@ -1,3 +1,6 @@
+@import "@ui-sdk/core/layer.css";
+@import "@ui-sdk/core/web.css";
+
 :root {
   --page: #f3f2fa;
   --surface: #ffffff;
@@ -8,7 +11,29 @@
   --series: #6a4ce2;
   --wash: #ece8fd;
   --alert: #b3261e;
+  --control: #8a86a6;
+  --track: #e2dff2;
+  --raised: #ffffff;
+  --on-series: #ffffff;
   color-scheme: light;
+
+  --ui-background: var(--surface);
+  --ui-foreground: var(--ink);
+  --ui-muted: var(--wash);
+  --ui-muted-foreground: var(--ink-2);
+  --ui-border: var(--line);
+  --ui-input: var(--control);
+  --ui-primary: var(--series);
+  --ui-primary-foreground: var(--on-series);
+  --ui-ring: var(--series);
+  --ui-ring-border: var(--series);
+  --ui-radius: 8px;
+  --ui-font-size: 0.9375rem;
+  --ui-font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
   font-family: 'Schibsted Grotesk Variable', system-ui, sans-serif;
   font-size: 1rem;
   line-height: 1.5;
@@ -24,6 +49,10 @@
     --series: #9887ef;
     --wash: #2b2650;
     --alert: #ff9a90;
+  --control: #7a75a0;
+  --track: #29254a;
+  --raised: #4a4480;
+  --on-series: #131126;
     color-scheme: dark;
   }
 }
@@ -32,12 +61,13 @@ body { margin: 0; background: var(--page); color: var(--ink); }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem); line-height: 1.1; letter-spacing: -0.025em; font-weight: 700; text-wrap: balance; }
 h2 { font-size: 1.125rem; line-height: 1.3; font-weight: 650; }
-a { color: inherit; text-underline-offset: 0.2em; }
+a { color: inherit; text-decoration-color: currentColor; text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid var(--series); outline-offset: 2px; border-radius: 4px; }
-table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 0.875rem; }
-th, td { padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--line); }
-th:last-child, td:last-child { padding-right: 0; }
+/* Not the calendar, which is also a table. */
+:where(table:not([data-slot])) { width: 100%; border-collapse: collapse; }
+:where(table:not([data-slot])) th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 0.875rem; }
+:where(table:not([data-slot])) :is(th, td) { padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--line); }
+:where(table:not([data-slot])) :is(th, td):last-child { padding-right: 0; }
 .num, .right { text-align: right; }
 /* Only for columns of numbers: in text it opens gaps around dots and commas. */
 td.num { font-variant-numeric: tabular-nums; }
@@ -47,4 +77,58 @@ td.num { font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 40rem) {
   .panel { padding: 1rem; }
+}
+
+/* ui-sdk components */
+[data-slot='segmented-control'] {
+  position: relative; display: inline-flex; width: fit-content; padding: 3px; border: 0; border-radius: 10px;
+  background: var(--track);
+}
+[data-slot='segmented-control-item'] {
+  position: relative; height: 1.625rem; padding: 0 0.875rem; border: 0; background: none; color: var(--ink-2);
+  transition: color 150ms ease, transform 160ms var(--ease-out);
+}
+[data-slot='segmented-control-item'][data-checked] { color: var(--ink); font-weight: 600; }
+/* The indicator covers the whole control and is clipped to the checked item, so sliding it moves no layout. */
+[data-slot='segmented-control-indicator'] {
+  position: absolute; inset: 0; width: auto; height: auto; border: 0; border-radius: 0; background: var(--raised); box-shadow: none;
+}
+[data-slot='segmented-control-indicator']:not([data-visible]) { display: none; }
+[data-slot='segmented-control-indicator'][data-visible] {
+  clip-path: inset(
+    var(--segmented-control-indicator-top) var(--segmented-control-indicator-right)
+    var(--segmented-control-indicator-bottom) var(--segmented-control-indicator-left) round 7px
+  );
+  transition: clip-path 200ms var(--ease-in-out);
+}
+
+:is([data-slot='button'], [data-slot='select-trigger'], [data-slot='collapsible-trigger'], [data-slot='pagination-link'],
+  [data-slot='pagination-previous'], [data-slot='pagination-next']) {
+  transition: transform 160ms var(--ease-out);
+}
+:is([data-slot='button'], [data-slot='select-trigger'], [data-slot='collapsible-trigger'], [data-slot='pagination-link'],
+  [data-slot='pagination-previous'], [data-slot='pagination-next'], [data-slot='segmented-control-item']):active:not([data-disabled]) {
+  transform: scale(0.97);
+}
+
+/* Popups grow from their trigger and leave faster than they enter. Sheets keep the motion of ui-sdk. */
+:is([data-slot='select-content'], [data-slot='combobox-content'], [data-slot='date-picker-content']):not([data-presentation='sheet']) {
+  transform-origin: var(--transform-origin);
+  transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out);
+}
+:is([data-slot='select-content'], [data-slot='combobox-content'], [data-slot='date-picker-content']):not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
+  opacity: 0; scale: 0.97;
+}
+:is([data-slot='select-content'], [data-slot='combobox-content'], [data-slot='date-picker-content'])[data-ending-style] {
+  transition-duration: 100ms;
+}
+
+/* What the keyboard does happens at once. */
+[data-slot='segmented-control']:has(:focus-visible) *,
+:is([data-slot='select-content'], [data-slot='combobox-content'])[data-modality='keyboard'] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot] { transition-property: opacity, color !important; }
+  [data-slot]:active { transform: none !important; }
 }

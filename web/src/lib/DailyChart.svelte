@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/svelte/collapsible'
   import type { Day } from './api'
   import { formatDate, formatDay, formatNumber, plural } from './format'
 
@@ -90,9 +91,9 @@
       </div>
     {/if}
   </div>
-  <details>
-    <summary>View as table</summary>
-    <div class="table">
+  <Collapsible class="data">
+    <CollapsibleTrigger>View as table<span class="visually-hidden">: {title}</span></CollapsibleTrigger>
+    <CollapsiblePanel class="data-table">
       <table>
         <thead><tr><th>Day (UTC)</th><th class="num">{title}</th></tr></thead>
         <tbody>
@@ -101,8 +102,8 @@
           {/each}
         </tbody>
       </table>
-    </div>
-  </details>
+    </CollapsiblePanel>
+  </Collapsible>
 </figure>
 
 <style>
@@ -120,7 +121,9 @@
     display: flex; flex-direction: column; padding: 0.35rem 0.7rem; border-radius: 8px;
     background: var(--ink); color: var(--surface); font-size: 0.8125rem; line-height: 1.35;
   }
-  details { font-size: 0.875rem; margin-top: 0.5rem; }
-  summary { color: var(--ink-2); cursor: pointer; width: fit-content; }
-  .table { max-height: 16rem; overflow-y: auto; }
+  figure :global(.data) { margin-top: 0.5rem; border: 0; }
+  figure :global(.data [data-slot='collapsible-trigger']) {
+    width: fit-content; gap: 0.375rem; padding: 0.25rem 0; border: 0; background: none; color: var(--ink-2); font-weight: 400;
+  }
+  figure :global(.data-table) { max-height: 16rem; overflow-y: auto; padding: 0; border: 0; color: var(--ink); }
 </style>
