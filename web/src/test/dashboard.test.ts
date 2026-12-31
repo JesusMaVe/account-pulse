@@ -25,6 +25,12 @@ const responses: Record<string, (params: URLSearchParams) => unknown> = {
     features: [{ name: 'login', status: 'dropped', events: 0, previousEvents: 3, users: 0, firstUsedAt: '2027-04-01T00:00:00Z' }],
     users: [{ id: 'u1', events: 3, lastActiveDay: '2027-06-14' }],
   }),
+  funnel: (params) => params.getAll('step').map((event, i) => ({ event, count: 40 - 10 * i, conversion: 1 - i / 4, droppedOff: i && 10 })),
+  retention: () => [
+    { monday: '2027-05-31', accounts: 4, weeks: [{ accounts: 4, ended: true }, { accounts: 3, ended: true }, { accounts: 1, ended: false }] },
+    { monday: '2027-06-07', accounts: 0, weeks: [{ accounts: 0, ended: true }, { accounts: 0, ended: false }] },
+    { monday: '2027-06-14', accounts: 2, weeks: [{ accounts: 2, ended: false }] },
+  ],
   trends: () => [day('2027-06-13'), day('2027-06-14')],
 }
 let me = { email: 'demo@example.com' as string | null, demo: true, csrfToken: 'token', workspaces: [{ slug: 'demo', name: 'Demo' }] }
@@ -32,6 +38,8 @@ const requests: URL[] = []
 const agent = createAgent()
 
 beforeEach(() => {
+  history.replaceState(null, '', '/')
+  dispatchEvent(new PopStateEvent('popstate'))
   requests.length = 0
   me = { email: 'demo@example.com', demo: true, csrfToken: 'token', workspaces: [{ slug: 'demo', name: 'Demo' }] }
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
@@ -214,4 +222,47 @@ test('changes workspace, keeps it while browsing, and explains one that is not v
   go('/?workspace=secret')
   await userEvent.click(await screen.findByRole('link', { name: 'Open Demo' }))
   await screen.findByRole('row', { name: /acme Inc/ })
+})
+
+test('builds a funnel with the keyboard: chooses, adds, orders and removes steps', async () => {
+  open('/funnel?from=2027-06-01&to=2027-06-14')
+  const choose = async (name: string, keys: string) => {
+    ;(await screen.findByRole('combobox', { name })).focus()
+    await userEvent.keyboard(keys)
+  }
+  const steps = () => requests.filter((url) => url.pathname === '/api/funnel').at(-1)?.searchParams.getAll('step')
+  await choose('Step 1', '{Enter}{Home}{Enter}')
+  await screen.findByText(/Choose an event for each step/)
+  expect(steps()).toBeUndefined()
+  await choose('Step 2', '{Enter}{End}{Enter}')
+  await waitFor(() => expect(steps()).toEqual(['login', 'report.exported']))
+  await screen.findByText('30 accounts, 10 fewer than the step before')
+  expect(screen.getByText('75%')).toBeTruthy()
+
+  screen.getByRole('button', { name: 'Move step 2 up' }).focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(steps()).toEqual(['report.exported', 'login']))
+  await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Move step 1 down'))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add a step' }))
+  await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Step 3'))
+  await choose('Step 3', '{Enter}{Home}{Enter}')
+  await waitFor(() => expect(steps()).toEqual(['report.exported', 'login', 'login']))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove step 1' }))
+  await waitFor(() => expect(steps()).toEqual(['login', 'login']))
+
+  await userEvent.click(screen.getByRole('radio', { name: 'End users' }))
+  await screen.findByText('30 end users, 10 fewer than the step before')
+  expect(location.search).toBe('?from=2027-06-01&to=2027-06-14&step=login&step=login&by=user')
+  expect(screen.getByRole('link', { name: 'Trends' }).getAttribute('href')).toBe('/trends?from=2027-06-01&to=2027-06-14')
+})
+
+test('retention gives every number as text and sets apart the week that has not ended', async () => {
+  open('/retention')
+  const table = within(await screen.findByRole('table', { name: 'Retention by week' }))
+  const cells = (name: RegExp) => within(table.getByRole('row', { name })).getAllByRole('cell').map((cell) => cell.textContent!.trim())
+  expect(cells(/^All/)).toEqual(['6', '75%', ''])
+  expect(cells(/^May 31/)).toEqual(['4', '75%', '25% so far'])
+  expect(cells(/^Jun 14/)).toEqual(['2', '', ''])
+  expect(table.queryByRole('row', { name: /^Jun 7/ })).toBeNull()
 })

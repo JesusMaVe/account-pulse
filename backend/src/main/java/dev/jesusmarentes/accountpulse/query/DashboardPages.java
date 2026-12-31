@@ -15,7 +15,7 @@ class DashboardPages implements WebMvcConfigurer {
 
 	@Override
 	public void addViewControllers(ViewControllerRegistry registry) {
-		for (String path : new String[] {"/account", "/trends"}) {
+		for (String path : new String[] {"/account", "/trends", "/funnel", "/retention"}) {
 			registry.addViewController(path).setViewName("forward:/index.html");
 		}
 	}

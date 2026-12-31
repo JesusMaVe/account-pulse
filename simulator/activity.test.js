@@ -32,7 +32,8 @@ test('13 months stay under 2 million events, and there are always declining acco
   }
   assert.ok(total < 2_000_000, `${total} events`)
   const users = (byDay, from) => new Set(byDay.slice(from, from + 28).flatMap((s) => [...s])).size
-  for (let day = 56; day <= days; day++) {
+  // Before December most accounts had not joined, and the demo opened later.
+  for (let day = 153; day <= days; day++) {
     const declining = [...active.values()].filter((byDay) => {
       const previous = users(byDay, day - 56)
       return previous >= 3 && (previous - users(byDay, day - 28)) * 10 >= previous * 3

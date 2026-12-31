@@ -12,13 +12,19 @@
     Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue,
   } from '@ui-sdk/svelte/select'
 
-  // Its calendar and search are most of the JavaScript, and the other screens don't need them.
+  // The calendar and the search are most of the JavaScript, and the list of accounts doesn't need them.
   const trends = () => Promise.all([import('./lib/Trends.svelte'), api.overview()])
+  const funnel = () => Promise.all([import('./lib/Funnel.svelte'), api.overview()])
+  const retention = () => import('./lib/Retention.svelte')
+  const PAGES: Record<string, string> = { '/': 'Accounts', '/trends': 'Trends', '/funnel': 'Funnel', '/retention': 'Retention' }
+  /** Trends and the funnel are about the same days. */
+  const days = $derived(new URLSearchParams(['from', 'to'].flatMap((name) => (route.param(name) ? [[name, route.param(name)]] : []))).toString())
+  const link = (path: string) => (days && (path === '/trends' || path === '/funnel') ? `${path}?${days}` : path)
   session.load()
   const member = $derived(session.current?.email ? session.current : undefined)
   const workspace = $derived(member?.workspaces.find(({ slug }) => slug === session.workspace))
   const workspaces = $derived(member?.workspaces.map(({ slug, name }) => ({ value: slug, label: name })) ?? [])
-  const title = $derived(session.current && !member ? 'Sign in' : route.path === '/trends' ? 'Trends' : route.path === '/account' ? 'Account' : 'Accounts')
+  const title = $derived(session.current && !member ? 'Sign in' : route.path === '/account' ? 'Account' : (PAGES[route.path] ?? 'Accounts'))
 
   let failed = $state(false)
   async function signOut() {
@@ -40,8 +46,9 @@
   <a class="brand" href="/">account-pulse</a>
   {#if workspace}
   <nav aria-label="Main">
-    <a href="/" aria-current={route.path !== '/trends' ? 'page' : undefined}>Accounts</a>
-    <a href="/trends" aria-current={route.path === '/trends' ? 'page' : undefined}>Trends</a>
+    {#each Object.entries(PAGES) as [path, name] (path)}
+      <a href={link(path)} aria-current={(path === '/' ? !PAGES[route.path] || route.path === '/' : route.path === path) ? 'page' : undefined}>{name}</a>
+    {/each}
   </nav>
   {/if}
   <div class="session">
@@ -78,6 +85,10 @@
     </p>
   {:else if route.path === '/trends'}
     {#await trends()}<Status />{:then [{ default: Trends }, data]}<Trends overview={data} />{:catch error}<Status {error} />{/await}
+  {:else if route.path === '/funnel'}
+    {#await funnel()}<Status />{:then [{ default: Funnel }, data]}<Funnel overview={data} />{:catch error}<Status {error} />{/await}
+  {:else if route.path === '/retention'}
+    {#await retention()}<Status />{:then { default: Retention }}<Retention />{:catch error}<Status {error} />{/await}
   {:else if route.path === '/account'}
     <AccountView />
   {:else}

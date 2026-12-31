@@ -51,9 +51,16 @@ function buildAccounts(seed) {
     const next = random(seed, id)
     const kind = ['churning', 'steady', 'churning', 'growing'][index % 4]
     const phase = Math.floor(next() * 420)
+    const life = random(seed, id, 'life')
+    // A third of the accounts were there from the start. The rest joined during the second half of 2026.
+    const joined = index % 3 === 0 ? -Infinity : 181 + Math.floor(life() * 180)
     return {
       id,
       kind,
+      joined,
+      // Some of those who joined later leave for good within 12 weeks. Not the churning ones, which fill the list of
+      // declining accounts.
+      left: joined > 0 && life() < 0.34 && kind !== 'churning' ? joined + 7 + Math.floor(life() * 77) : Infinity,
       // Churning accounts are spread evenly over the cycle, so that some are always declining.
       phase: kind === 'churning' ? Math.round((index / ids.length) * 160) : phase,
       users: 5 + Math.floor(next() * 21),
@@ -70,6 +77,10 @@ export function* activity(seed, from, to) {
     const weekday = new Date(start).getUTCDay()
     const attendance = weekday === 0 || weekday === 6 ? 0.08 : 0.72
     for (const account of accounts) {
+      if (day < account.joined || day >= account.left) continue
+      // New accounts take some weeks to make it a habit.
+      if (account.joined > 0 && day >= account.joined + 7
+        && random(seed, account.id, 'pause', Math.floor((day - account.joined) / 7))() < 0.12) continue
       const around = Math.max(1, Math.round(account.users * presence(account, day)))
       const features = account.features.filter((f) => position(day, 200, f.phase) < f.share).map((f) => f.name)
       for (let user = 0; user < around; user++) {
