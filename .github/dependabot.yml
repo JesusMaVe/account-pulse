@@ -22,6 +22,11 @@ updates:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: npm
+    directory: /sdk
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+
   - package-ecosystem: docker
     directories: [/, /simulator]
     schedule: { interval: weekly }
