@@ -44,9 +44,9 @@ export const session = {
 }
 
 /** Loads something of the current workspace. If the session is over, App shows the sign in screen. */
-export async function get<T>(path: string, params: Record<string, string>): Promise<T> {
+export async function get<T>(path: string, params: Record<string, string>, repeated: string[][] = []): Promise<T> {
   try {
-    return await request<T>(`${path}?${new URLSearchParams({ workspace: session.workspace, ...params })}`)
+    return await request<T>(`${path}?${new URLSearchParams([...Object.entries({ workspace: session.workspace, ...params }), ...repeated])}`)
   } catch (cause) {
     if (cause instanceof HttpError && cause.status === 401) await load()
     throw cause

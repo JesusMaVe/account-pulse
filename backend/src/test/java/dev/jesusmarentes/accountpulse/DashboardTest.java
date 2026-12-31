@@ -124,7 +124,7 @@ class DashboardTest extends IntegrationTest {
 	@Test
 	void browsersGetTheNewPageAfterADeployment() throws Exception {
 		// A page that is kept too long asks for scripts that the new version no longer has.
-		for (String path : List.of("/", "/trends", "/account?id=acme")) {
+		for (String path : List.of("/", "/trends", "/account?id=acme", "/funnel", "/retention")) {
 			HttpResponse<String> page = revalidate(path);
 			assertThat(page.statusCode()).as(path).isEqualTo(200);
 			assertThat(page.headers().firstValue("Cache-Control")).as(path).hasValue("no-cache");

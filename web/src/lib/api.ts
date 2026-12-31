@@ -45,6 +45,11 @@ export type AccountDetails = {
   users: { id: string; events: number; lastActiveDay: string }[]
 }
 
+/** conversion is the part of the first step that got here. */
+export type Step = { event: string; count: number; conversion: number; droppedOff: number }
+/** The first of `weeks` is the one that starts on `monday`. The last one of every cohort has not ended. */
+export type Cohort = { monday: string; accounts: number; weeks: { accounts: number; ended: boolean }[] }
+
 const overviews = new Map<string, Promise<Overview>>()
 
 export const api = {
@@ -63,5 +68,8 @@ export const api = {
   accounts: ({ declining, search, sort, page }: { declining: boolean; search: string; sort: string; page: number }) =>
     get<AccountPage>('accounts', { declining: String(declining), search, sort, page: String(page) }),
   account: (id: string) => get<AccountDetails>('account', { id }),
+  funnel: ({ steps, ...params }: { steps: string[]; from: string; to: string; window: string; by: string }) =>
+    get<Step[]>('funnel', params, steps.map((step) => ['step', step])),
+  retention: (weeks: string) => get<Cohort[]>('retention', { weeks }),
   trends: (params: { from: string; to: string; event: string; account: string }) => get<Day[]>('trends', params),
 }

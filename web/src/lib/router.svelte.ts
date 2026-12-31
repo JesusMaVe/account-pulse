@@ -16,6 +16,9 @@ export const route = {
   get list() {
     return list
   },
+  params(name: string) {
+    return current.url.searchParams.getAll(name)
+  },
   param(name: string) {
     return current.url.searchParams.get(name) ?? ''
   },
@@ -41,3 +44,13 @@ export function followLinks(event: MouseEvent) {
 }
 
 addEventListener('popstate', visit)
+
+/** Changes some parameters of the current page. Empty ones disappear. */
+export function setParams(changes: Record<string, string | string[]>) {
+  const params = new URLSearchParams(location.search)
+  for (const [name, value] of Object.entries(changes)) {
+    params.delete(name)
+    for (const one of [value].flat()) if (one || Array.isArray(value)) params.append(name, one)
+  }
+  go(`${location.pathname}${params.size ? `?${params}` : ''}`, { replace: true })
+}

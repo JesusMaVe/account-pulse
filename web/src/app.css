@@ -84,6 +84,15 @@ td.num { font-variant-numeric: tabular-nums; }
   .panel:not(.stats, .list) { padding: 1rem; }
 }
 
+/* Filters above the results */
+.filters { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; margin: 1.25rem 0; }
+.field { display: grid; gap: 0.25rem; }
+.field > :is(.label, label, [data-slot='select-label']) { font-size: 0.875rem; font-weight: 400; color: var(--ink-2); }
+.field .wide { width: 13rem; }
+.field .narrow { width: 10rem; }
+.field [data-slot='date-picker'] { width: auto; max-width: none; }
+.filters .clear { border: 0; background: none; color: var(--ink-2); text-decoration: underline; text-underline-offset: 0.2em; }
+
 /* ui-sdk components */
 [data-slot='segmented-control'] {
   position: relative; display: inline-flex; width: fit-content; padding: 3px; border: 0; border-radius: 10px;
