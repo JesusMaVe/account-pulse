@@ -39,10 +39,11 @@ class FunnelAndRetentionTest extends IntegrationTest {
 	Clock clock;
 	@Autowired
 	TransactionTemplate transaction;
+	private UUID funnel;
 
 	@Test
 	void funnelsMatchTheResultsCalculatedByHand() throws Exception {
-		store("funnel", Files.readAllLines(Path.of("src/test/resources/fixed-funnel.csv")).stream());
+		funnel = store("funnel", Files.readAllLines(Path.of("src/test/resources/fixed-funnel.csv")).stream());
 		List<String> steps = List.of("signup", "invite", "report");
 		assertThat(funnel(steps, Unit.ACCOUNT)).containsExactly(new Step("signup", 7, 1, 0),
 				new Step("invite", 5, 5 / 7.0, 2), new Step("report", 2, 2 / 7.0, 3));
@@ -57,13 +58,13 @@ class FunnelAndRetentionTest extends IntegrationTest {
 	@Test
 	void retentionMatchesTheResultsCalculatedByHand() {
 		// Today is Tuesday 2027-06-15, so the current week started on the 14th.
-		store("retention", Stream.of(
+		UUID ws = store("retention", Stream.of(
 				"2027-05-24T00:00:00Z,r1,u,login", "2027-05-30T23:59:59Z,r1,u,login", "2027-06-07T10:00:00Z,r1,u,login",
 				"2027-05-30T23:59:59Z,r2,u,login", "2027-05-31T00:00:00Z,r2,u,login",
 				"2027-05-23T23:59:59Z,r3,u,login", "2027-06-01T10:00:00Z,r3,u,login",
 				"2027-06-07T10:00:00Z,r4,u,login", "2027-06-14T10:00:00Z,r4,u,login"));
 		List<Cohort> cohorts = transaction.execute(status -> new RetentionQueries(JdbcClient.create(app), clock,
-				new DashboardWorkspace(app, "retention")).retention(4));
+				new DashboardWorkspace(app)).retention(ws, 4));
 		// A star marks the week that has not ended.
 		assertThat(cohorts).extracting(c -> c.monday() + " " + c.accounts() + ": " + c.weeks().stream()
 				.map(w -> w.accounts() + (w.ended() ? "" : "*")).collect(Collectors.joining(" ")))
@@ -72,14 +73,15 @@ class FunnelAndRetentionTest extends IntegrationTest {
 	}
 
 	private List<Step> funnel(List<String> steps, Unit unit) {
-		return transaction.execute(status -> new FunnelQueries(JdbcClient.create(app), new DashboardWorkspace(app, "funnel"))
-				.funnel(steps, FROM, TO, 7, unit));
+		return transaction.execute(status -> new FunnelQueries(JdbcClient.create(app), new DashboardWorkspace(app))
+				.funnel(funnel, steps, FROM, TO, 7, unit));
 	}
 
-	private void store(String slug, Stream<String> lines) {
+	private UUID store(String slug, Stream<String> lines) {
 		UUID ws = workspace(slug);
 		store.store(ws, lines.filter(line -> !line.startsWith("#")).map(line -> line.split(","))
 				.map(f -> new Event(UUID.randomUUID(), f[3], Instant.parse(f[0]), f[2], f[1],
 						JsonMapper.shared().createObjectNode())).toList());
+		return ws;
 	}
 }

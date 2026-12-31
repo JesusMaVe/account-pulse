@@ -2,16 +2,13 @@ package dev.jesusmarentes.accountpulse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.jesusmarentes.accountpulse.config.AppProperties;
 import dev.jesusmarentes.accountpulse.config.AppProperties.Limit;
 import dev.jesusmarentes.accountpulse.config.OptionalRedis;
-import dev.jesusmarentes.accountpulse.ingest.ApiKey;
-import dev.jesusmarentes.accountpulse.ingest.RateLimiter;
+import dev.jesusmarentes.accountpulse.config.RateLimiter;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,19 +27,19 @@ class RateLimitTest extends IntegrationTest {
 	@Qualifier("redis")
 	GenericContainer<?> redisContainer;
 
-	private RateLimiter limiter(int perSecond, int burst) {
-		Limit limit = new Limit(perSecond, burst);
-		return new RateLimiter(new OptionalRedis(redis), new AppProperties(null, null, null, null, null, null, 0, 0, limit, limit));
+	private RateLimiter limiter() {
+		return new RateLimiter(new OptionalRedis(redis));
 	}
 
-	private static ApiKey newKey() {
-		return new ApiKey(UUID.randomUUID(), UUID.randomUUID(), false, Set.of());
+	private static String newKey() {
+		return UUID.randomUUID().toString();
 	}
 
 	@Test
 	void severalInstancesShareOneExactCount() throws Exception {
-		List<RateLimiter> instances = List.of(limiter(1, 50), limiter(1, 50));
-		ApiKey key = newKey();
+		List<RateLimiter> instances = List.of(limiter(), limiter());
+		Limit limit = new Limit(1, 50);
+		String key = newKey();
 		int passed = 0;
 		long start = System.nanoTime();
 		ExecutorService threads = Executors.newFixedThreadPool(16);
@@ -50,7 +47,7 @@ class RateLimitTest extends IntegrationTest {
 			List<Future<Duration>> results = new ArrayList<>();
 			for (int i = 0; i < 400; i++) {
 				RateLimiter instance = instances.get(i % 2);
-				results.add(threads.submit(() -> instance.check(key)));
+				results.add(threads.submit(() -> instance.check(key, limit)));
 			}
 			for (Future<Duration> result : results) {
 				passed += result.get().isZero() ? 1 : 0;
@@ -61,18 +58,19 @@ class RateLimitTest extends IntegrationTest {
 		}
 		// One more passes for each second the test took.
 		assertThat(passed).isBetween(50, 51 + (int) Duration.ofNanos(System.nanoTime() - start).toSeconds());
-		assertThat(instances.get(0).check(newKey())).isZero();
+		assertThat(instances.get(0).check(newKey(), limit)).isZero();
 	}
 
 	@Test
 	void theLimitRecoversAfterTheWaitItAsksFor() throws Exception {
-		RateLimiter limiter = limiter(5, 1);
-		ApiKey key = newKey();
-		assertThat(limiter.check(key)).isZero();
-		Duration wait = limiter.check(key);
+		RateLimiter limiter = limiter();
+		Limit limit = new Limit(5, 1);
+		String key = newKey();
+		assertThat(limiter.check(key, limit)).isZero();
+		Duration wait = limiter.check(key, limit);
 		assertThat(wait).isBetween(Duration.ofMillis(1), Duration.ofMillis(200));
 		Thread.sleep(wait.toMillis());
-		assertThat(limiter.check(key)).isZero();
+		assertThat(limiter.check(key, limit)).isZero();
 	}
 
 	@Test

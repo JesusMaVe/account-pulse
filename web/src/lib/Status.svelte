@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from '@ui-sdk/svelte/button'
-  import { HttpError } from './api'
+  import { HttpError } from './http'
   let { error = undefined }: { error?: unknown } = $props()
 </script>
 

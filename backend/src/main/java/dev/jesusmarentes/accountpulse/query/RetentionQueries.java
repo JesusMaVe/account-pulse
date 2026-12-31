@@ -8,6 +8,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -20,12 +21,12 @@ public class RetentionQueries {
 
 	private final JdbcClient jdbc;
 	private final Clock clock;
-	private final DashboardWorkspace workspace;
+	private final DashboardWorkspace workspaces;
 
-	public RetentionQueries(JdbcClient jdbc, Clock clock, DashboardWorkspace workspace) {
+	public RetentionQueries(JdbcClient jdbc, Clock clock, DashboardWorkspace workspaces) {
 		this.jdbc = jdbc;
 		this.clock = clock;
-		this.workspace = workspace;
+		this.workspaces = workspaces;
 	}
 
 	/** Active Accounts of a cohort in one week. The last week has not ended, so its number can still grow. */
@@ -38,7 +39,7 @@ public class RetentionQueries {
 
 	/** The cohorts of the latest weeks, including the current one and those with no Accounts. */
 	@Transactional(readOnly = true)
-	public List<Cohort> retention(int cohorts) {
+	public List<Cohort> retention(UUID workspace, int cohorts) {
 		LocalDate currentWeek = LocalDate.now(clock.withZone(ZoneOffset.UTC))
 				.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
 		LocalDate first = currentWeek.minusWeeks(cohorts - 1);
@@ -62,7 +63,7 @@ public class RetentionQueries {
 				LEFT JOIN sizes ON sizes.cohort = c::date
 				LEFT JOIN active ON active.cohort = c::date AND active.week = w::date
 				ORDER BY 1, 2""")
-				.param("workspace", workspace.enter()).param("first", first).param("current", currentWeek)
+				.param("workspace", workspaces.enter(workspace)).param("first", first).param("current", currentWeek)
 				.query(rs -> {
 					LocalDate cohort = rs.getObject("cohort", LocalDate.class);
 					long size = rs.getLong("size");

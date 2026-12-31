@@ -22,9 +22,12 @@ class DashboardTest extends IntegrationTest {
 	@BeforeEach
 	void importDataset() throws Exception {
 		if (jdbc.sql("SELECT count(*) FROM workspaces WHERE slug = 'demo'").query(Long.class).single() > 0) {
+			send("/api/demo", "");
 			return;
 		}
 		UUID ws = workspace("demo");
+		member("demo@example.com", ws);
+		send("/api/demo", "");
 		List<String> events = new ArrayList<>();
 		for (String line : Files.readAllLines(Path.of("src/test/resources/fixed-dataset.csv"))) {
 			if (!line.startsWith("#")) {

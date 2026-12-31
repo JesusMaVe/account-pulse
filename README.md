@@ -31,12 +31,13 @@ docker compose -f infra/compose.yaml --profile app up -d --build --wait
 # Administration commands run in a one-off container
 admin() { docker compose -f infra/compose.yaml --profile app run --rm --no-deps -T -e SPRING_PROFILES_ACTIVE=admin api "$@"; }
 admin create-workspace demo "Fieldnote (simulated data)"
+admin create-member demo demo@example.com               # for the "Open the demo" button
 admin create-key demo import                            # copy the key it prints
 IMPORT_KEY=imp_... node simulator/simulate.js import    # 6 months of history
 admin set-account-names demo demo-accounts.json
 ```
 
-Open <http://localhost:8080>. To send your own event, create an ingestion key with the origins allowed to use it:
+Open <http://localhost:8080> and choose **Open the demo**. For a member of your own, run `admin create-member demo you@example.com`, which prints the password. To send your own event, create an ingestion key with the origins allowed to use it:
 
 ```sh
 admin create-key demo ingestion http://localhost:5173
@@ -52,7 +53,7 @@ This needs Java 17. Start only PostgreSQL, Kafka and Redis, and run each part fr
 
 ```sh
 docker compose -f infra/compose.yaml up -d --wait
-cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=api      # port 8080
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=api      # port 8080. DEMO_MEMBER=demo@example.com turns the demo on
 cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=worker   # port 8081
 cd web && npm install && npm run dev                                     # port 5173
 ```

@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
@@ -35,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Runs the API and the worker against real PostgreSQL and Kafka. Each test uses its own workspace. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-		"accountpulse.key-cache-ttl=1s", "accountpulse.retry-initial=100ms", "accountpulse.retry-max=500ms",
+		"accountpulse.key-cache-ttl=1s", "accountpulse.demo-member=demo@example.com", "accountpulse.retry-initial=100ms", "accountpulse.retry-max=500ms",
 		"spring.datasource.hikari.connection-timeout=1000", "logging.level.org.apache.kafka=ERROR"})
 @ActiveProfiles({"api", "worker"})
 @Import(IntegrationTest.Containers.class)
@@ -75,6 +76,8 @@ abstract class IntegrationTest {
 	@LocalServerPort
 	int port;
 	final HttpClient http = HttpClient.newHttpClient();
+	/** Cookie of the signed in Member, or null. */
+	String session;
 
 	@Autowired
 	void connectAsOwner(PostgreSQLContainer container) {
@@ -85,6 +88,38 @@ abstract class IntegrationTest {
 	UUID workspace(String slug) {
 		return jdbc.sql("INSERT INTO workspaces (slug, name) VALUES (?, ?) RETURNING id").param(slug).param(slug)
 				.query(UUID.class).single();
+	}
+
+	/** Their password is "secret". */
+	void member(String email, UUID... workspaces) {
+		jdbc.sql("INSERT INTO members (email, password_hash) VALUES (?, ?)").param(email)
+				.param(new BCryptPasswordEncoder(4).encode("secret")).update();
+		for (UUID workspace : workspaces) {
+			jdbc.sql("INSERT INTO workspace_members SELECT ?, id FROM members WHERE email = ?").param(workspace)
+					.param(email).update();
+		}
+	}
+
+	/** Sends the CSRF token and the session, as the page does, and keeps the new session if there is one. */
+	HttpResponse<String> send(String path, String body) throws IOException, InterruptedException {
+		String base = "http://localhost:" + port;
+		HttpRequest.Builder first = HttpRequest.newBuilder(URI.create(base + "/api/session"));
+		if (session != null) {
+			first.header("Cookie", session);
+		}
+		HttpResponse<String> before = http.send(first.build(), HttpResponse.BodyHandlers.ofString());
+		String csrf = before.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+		HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(base + path))
+				.header("Cookie", session == null ? csrf : csrf + "; " + session).header("Content-Type", "application/json")
+				.header("X-XSRF-TOKEN", JsonMapper.shared().readTree(before.body()).get("csrfToken").stringValue())
+				.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+		response.headers().allValues("Set-Cookie").stream().filter(cookie -> cookie.startsWith("JSESSIONID="))
+				.forEach(cookie -> session = cookie.split(";")[0]);
+		return response;
+	}
+
+	HttpResponse<String> login(String email, String password) throws IOException, InterruptedException {
+		return send("/api/login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
 	}
 
 	String key(UUID workspace, String permission, String... origins) {
@@ -121,9 +156,11 @@ abstract class IntegrationTest {
 	}
 
 	JsonNode get(String path, int status) throws IOException, InterruptedException {
-		HttpResponse<String> response = http.send(
-				HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
-				HttpResponse.BodyHandlers.ofString());
+		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+		if (session != null) {
+			request.header("Cookie", session);
+		}
+		HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
 		assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
 		return JsonMapper.shared().readTree(response.body());
 	}

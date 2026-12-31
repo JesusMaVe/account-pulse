@@ -1,3 +1,5 @@
+import { get, session } from './session.svelte'
+
 export type Day = { day: string; events: number; activeUsers: number }
 export type Periods = { previousFrom: string; previousTo: string; currentFrom: string; currentTo: string }
 export type Account = {
@@ -43,25 +45,21 @@ export type AccountDetails = {
   users: { id: string; events: number; lastActiveDay: string }[]
 }
 
-export class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(`HTTP ${status}`)
-  }
-}
-
-async function get<T>(path: string, params: Record<string, string>): Promise<T> {
-  const response = await fetch(`/api/${path}?${new URLSearchParams(params)}`)
-  if (!response.ok) throw new HttpError(response.status)
-  return response.json()
-}
-
-let overview: Promise<Overview> | undefined
+const overviews = new Map<string, Promise<Overview>>()
 
 export const api = {
-  overview: () => (overview ??= get<Overview>('overview', {}).catch((error) => {
-    overview = undefined // Allow another try
-    throw error
-  })),
+  overview: () => {
+    const { workspace } = session
+    let overview = overviews.get(workspace)
+    if (!overview) {
+      overview = get<Overview>('overview', {}).catch((error) => {
+        overviews.delete(workspace) // Allow another try
+        throw error
+      })
+      overviews.set(workspace, overview)
+    }
+    return overview
+  },
   accounts: ({ declining, search, sort, page }: { declining: boolean; search: string; sort: string; page: number }) =>
     get<AccountPage>('accounts', { declining: String(declining), search, sort, page: String(page) }),
   account: (id: string) => get<AccountDetails>('account', { id }),
