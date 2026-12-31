@@ -13,6 +13,7 @@ The format of an Event and its limits are in [ADR 0004](adr/0004-event-contract.
 | `202` | At least one Event was accepted; `rejected` lists the others | Do not retry |
 | `400`, `413` | Nothing in the batch is usable, or it is too large | Do not retry |
 | `401`, `403` | Wrong or revoked key, or an origin that is not allowed | Do not retry |
+| `429` | The key sends too often | Wait for `Retry-After`, then retry the same batch |
 | `503` | Kafka or PostgreSQL did not answer | Retry the same batch, with the same `event_id` and `occurred_at` |
 
 ## Keys
@@ -20,13 +21,24 @@ The format of an Event and its limits are in [ADR 0004](adr/0004-event-contract.
 Ingestion keys (`pub_...`) go in the customer's web page, so **anyone can read them**. With one, an attacker can:
 
 - Send forged Events to that Workspace, for any Account or End User, from the last 7 days. These distort its numbers and cannot be told apart from real ones.
-- Send many Events and use up resources. There is no rate limit yet (#12).
+- Use up the rate limit of that key, so real Events have to wait.
 
 They cannot read data, write to another Workspace or import old history. The list of allowed origins stops other web pages from using the key, but not scripts: any client other than a browser can invent its `Origin` header, or leave it out.
 
 If a key is abused, revoke it with `admin revoke-key <prefix>`; it stops working in less than a minute. The Events it sent remain. Customers that need trustworthy numbers should send Events from their server.
 
 Import keys (`imp_...`) accept Events up to 12 months old. They are secret, and requests that carry an `Origin` header are refused.
+
+## Rate limit
+
+Each key has its own limit, counted in Redis so that every instance of the API shares it. After a quiet period a key can send a burst, and then a steady rate:
+
+| Key | Requests per second | Burst |
+|---|---|---|
+| Ingestion | 20 | 200 |
+| Import | 100 | 1,000 |
+
+**If Redis does not answer, requests pass without a limit.** Refusing them would lose Events from pages that close before they can retry. The API waits at most 200 ms, then leaves Redis alone for 5 seconds before trying again. Requests with a wrong key are not limited, since they are refused before this check.
 
 ## Invalid messages
 

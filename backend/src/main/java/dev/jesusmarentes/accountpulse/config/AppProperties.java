@@ -11,5 +11,11 @@ public record AppProperties(
 		Duration retryInitial,
 		Duration retryMax,
 		int workerConcurrency,
-		int partitions) {
+		int partitions,
+		Limit ingestionLimit,
+		Limit importLimit) {
+
+	/** Requests that a key can send per second, and at once after a quiet period. */
+	public record Limit(int perSecond, int burst) {
+	}
 }

@@ -32,10 +32,10 @@ public class ApiKeys {
 
 	private Optional<ApiKey> load(byte[] hash) {
 		return jdbc.sql("""
-				SELECT workspace_id, permission, allowed_origins FROM api_keys
+				SELECT id, workspace_id, permission, allowed_origins FROM api_keys
 				WHERE key_hash = ? AND revoked_at IS NULL""")
 				.param(hash)
-				.query((rs, row) -> new ApiKey(rs.getObject("workspace_id", UUID.class),
+				.query((rs, row) -> new ApiKey(rs.getObject("id", UUID.class), rs.getObject("workspace_id", UUID.class),
 						rs.getString("permission").equals("import"),
 						Set.copyOf(Arrays.asList((String[]) rs.getArray("allowed_origins").getArray()))))
 				.optional();

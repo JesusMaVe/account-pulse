@@ -29,6 +29,7 @@ if (Number.isNaN(from.getTime())) throw new Error('--months and --hours must be 
 async function send(events) {
   for (let attempt = 0; ; attempt++) {
     let problem
+    let wait = Math.min(15_000, 500 * 2 ** attempt)
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -43,12 +44,13 @@ async function send(events) {
         return
       }
       problem = new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`)
+      wait = Math.max(wait, 1000 * (Number(response.headers.get('retry-after')) || 0))
       problem.fatal = response.status < 500 && response.status !== 429
     } catch (error) {
       problem = error
     }
     if (problem.fatal || attempt === 7) throw problem
-    await new Promise((resolve) => setTimeout(resolve, Math.min(15_000, 500 * 2 ** attempt)))
+    await new Promise((resolve) => setTimeout(resolve, wait))
   }
 }
 

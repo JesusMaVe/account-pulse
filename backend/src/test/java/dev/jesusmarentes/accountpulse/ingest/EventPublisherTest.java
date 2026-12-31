@@ -25,7 +25,7 @@ class EventPublisherTest {
 		var factory = new DefaultKafkaProducerFactory<String, byte[]>(Map.of("bootstrap.servers", "localhost:1",
 				"max.block.ms", 300), new StringSerializer(), new ByteArraySerializer());
 		var properties = new AppProperties("demo", Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
-				Duration.ofSeconds(1), 1, 1);
+				Duration.ofSeconds(1), 1, 1, null, null);
 		var publisher = new EventPublisher(new KafkaTemplate<>(factory), properties);
 		var event = new Event(UUID.randomUUID(), "login", Instant.now(), "u1", "acme", JsonMapper.shared().createObjectNode());
 		assertThatThrownBy(() -> publisher.publish(List.of(new EventMessage(UUID.randomUUID(), event))))

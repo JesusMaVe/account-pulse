@@ -7,6 +7,7 @@ import dev.jesusmarentes.accountpulse.event.InvalidEventException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,11 +39,13 @@ public class EventsController {
 	private static final Logger log = LoggerFactory.getLogger(EventsController.class);
 
 	private final ApiKeys keys;
+	private final RateLimiter limiter;
 	private final EventPublisher publisher;
 	private final Clock clock;
 
-	EventsController(ApiKeys keys, EventPublisher publisher, Clock clock) {
+	EventsController(ApiKeys keys, RateLimiter limiter, EventPublisher publisher, Clock clock) {
 		this.keys = keys;
+		this.limiter = limiter;
 		this.publisher = publisher;
 		this.clock = clock;
 	}
@@ -77,6 +80,14 @@ public class EventsController {
 		}
 		if (origin != null && !key.allowedOrigins().contains(origin)) {
 			return error(HttpStatus.FORBIDDEN, origin, "origin_not_allowed", "This origin is not allowed for the key");
+		}
+
+		Duration wait = limiter.check(key);
+		if (!wait.isZero()) {
+			// Rounded up, or the client would come back too early.
+			return cors(ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER,
+					String.valueOf(wait.plusMillis(999).toSeconds())), origin)
+					.body(Map.of("code", "too_many_requests", "message", "Wait before retrying the same batch"));
 		}
 
 		byte[] body = request.getInputStream().readNBytes(MAX_BYTES + 1);

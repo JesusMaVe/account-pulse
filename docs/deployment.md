@@ -1,11 +1,12 @@
 # Deployment on Railway
 
-One project with five services in the same environment. Only `api` has a public domain; the rest are reachable only through the private network.
+One project with six services in the same environment. Only `api` has a public domain; the rest are reachable only through the private network.
 
 | Service | Source | Volume |
 |---|---|---|
 | `postgres` | Railway's PostgreSQL | Its own |
 | `kafka` | Image `apache/kafka:4.4.0` | `/var/lib/kafka` |
+| `redis` | Image `redis:8.12.2-alpine3.23`, with the command in `infra/compose.yaml` | |
 | `api` | This repository, `/Dockerfile` | |
 | `worker` | This repository, `/Dockerfile` | |
 | `simulator` | This repository, root directory `/simulator`, cron `*/10 * * * *`, no restarts | |
@@ -44,6 +45,7 @@ DATABASE_URL=jdbc:postgresql://${{postgres.PGHOST}}:${{postgres.PGPORT}}/${{post
 DATABASE_USER=${{postgres.PGUSER}}
 DATABASE_PASSWORD=${{postgres.PGPASSWORD}}
 KAFKA_BOOTSTRAP_SERVERS=${{kafka.RAILWAY_PRIVATE_DOMAIN}}:9092
+REDIS_URL=redis://${{redis.RAILWAY_PRIVATE_DOMAIN}}:6379
 ```
 
 `simulator`:
