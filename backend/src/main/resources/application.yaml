@@ -33,7 +33,10 @@ spring:
       type: batch
       ack-mode: batch
   # Browsers check for a new dashboard on each visit instead of keeping the old one after a deployment.
-  web.resources.cache.cachecontrol.no-cache: true
+  # Files in the jar all have the same date, so comparing dates would always answer "not modified".
+  web.resources.cache:
+    cachecontrol.no-cache: true
+    use-last-modified: false
 server:
   port: ${PORT:8080}
   shutdown: graceful

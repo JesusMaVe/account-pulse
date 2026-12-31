@@ -2,6 +2,9 @@ package dev.jesusmarentes.accountpulse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,6 +78,25 @@ class DashboardTest extends IntegrationTest {
 		assertThat(stream(details.get("users")).map(u -> u.get("id").stringValue() + " " + u.get("events")))
 				.containsExactly("u1 3", "u2 1", "u3 0", "u4 0", "u5 0");
 		get("/api/account?id=nope", 404);
+	}
+
+	@Test
+	void browsersGetTheNewPageAfterADeployment() throws Exception {
+		// A page that is kept too long asks for scripts that the new version no longer has.
+		for (String path : List.of("/", "/trends", "/account?id=acme")) {
+			HttpResponse<String> page = revalidate(path);
+			assertThat(page.statusCode()).as(path).isEqualTo(200);
+			assertThat(page.headers().firstValue("Cache-Control")).as(path).hasValue("no-cache");
+			assertThat(page.headers().firstValue("Last-Modified")).as(path).isEmpty();
+		}
+		assertThat(http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/assets/index-test.js")).build(),
+				HttpResponse.BodyHandlers.ofString()).headers().firstValue("Cache-Control").orElseThrow())
+				.contains("max-age=31536000", "immutable");
+	}
+
+	private HttpResponse<String> revalidate(String path) throws Exception {
+		return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+				.header("If-Modified-Since", "Fri, 01 Feb 1980 00:00:00 GMT").build(), HttpResponse.BodyHandlers.ofString());
 	}
 
 	private static java.util.stream.Stream<JsonNode> stream(JsonNode array) {
