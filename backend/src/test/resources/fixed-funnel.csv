@@ -1,0 +1,35 @@
+# Funnel signup, invite, report. First step from 2027-06-01 to 2027-06-07, 7-day window.
+# Results by hand are in FunnelAndRetentionTest.
+# acme: each step by a different person, with another event in between. Account 3 steps, u1 1.
+2027-06-01T10:00:00Z,acme,u1,signup
+2027-06-01T11:00:00Z,acme,u1,login
+2027-06-02T10:00:00Z,acme,u2,invite
+2027-06-03T10:00:00Z,acme,u3,report
+# beta: the report came before the invite. 2 steps.
+2027-06-01T10:00:00Z,beta,b1,signup
+2027-06-02T10:00:00Z,beta,b1,report
+2027-06-03T10:00:00Z,beta,b1,invite
+# gamma: the first attempt gets to 2 and the second to 1. Its report is too late for both. 2 steps.
+2027-06-01T10:00:00Z,gamma,c1,signup
+2027-06-02T10:00:00Z,gamma,c1,invite
+2027-06-06T10:00:00Z,gamma,c1,signup
+2027-06-14T10:00:00Z,gamma,c1,report
+# delta: the second attempt starts in the last second of the range and ends exactly 7 days later. 3 steps.
+2027-06-01T10:00:00Z,delta,d1,signup
+2027-06-07T23:59:59Z,delta,d1,signup
+2027-06-10T10:00:00Z,delta,d1,invite
+2027-06-14T23:59:59Z,delta,d1,report
+# epsilon: started one second before the range. 0 steps.
+2027-05-31T23:59:59Z,epsilon,e1,signup
+2027-06-01T10:00:00Z,epsilon,e1,invite
+2027-06-02T10:00:00Z,epsilon,e1,report
+# zeta: the report is a millisecond late. 2 steps.
+2027-06-02T00:00:00Z,zeta,z1,signup
+2027-06-03T10:00:00Z,zeta,z1,invite
+2027-06-09T00:00:00.001Z,zeta,z1,report
+# x acts in two accounts, and its steps do not add up. eta 1 step, theta 0.
+2027-06-01T10:00:00Z,eta,x,signup
+2027-06-02T10:00:00Z,theta,x,invite
+# iota: both at the same time, so neither came first. 1 step.
+2027-06-01T10:00:00Z,iota,i1,signup
+2027-06-01T10:00:00Z,iota,i1,invite
