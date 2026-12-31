@@ -47,6 +47,14 @@ curl -i http://localhost:8080/v1/events \
   -d "{\"events\":[{\"event_id\":\"$(uuidgen)\",\"name\":\"report.exported\",\"occurred_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"user_id\":\"u1\",\"account_id\":\"alder-freight\"}]}"
 ```
 
+## Watch it work
+
+```sh
+docker compose -f infra/compose.yaml --profile app --profile monitoring up -d
+```
+
+Grafana, at <http://localhost:3001>, shows events per second, latency, errors and how far behind the worker is. It only runs locally: the public demo does not expose its metrics.
+
 ## Develop
 
 This needs Java 17. Start only PostgreSQL, Kafka and Redis, and run each part from its folder:
