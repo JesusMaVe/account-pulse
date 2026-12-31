@@ -1,5 +1,6 @@
 package dev.jesusmarentes.accountpulse.worker;
 
+import dev.jesusmarentes.accountpulse.config.CurrentWorkspace;
 import dev.jesusmarentes.accountpulse.event.Event;
 import java.sql.Array;
 import java.sql.Connection;
@@ -63,6 +64,7 @@ public class EventStore {
 	/** Returns how many Events were new. */
 	@Transactional
 	public int store(UUID workspaceId, Collection<Event> events) {
+		CurrentWorkspace.set(jdbc, workspaceId);
 		List<Inserted> inserted = insertEvents(workspaceId, events);
 		if (inserted.isEmpty()) {
 			return 0;

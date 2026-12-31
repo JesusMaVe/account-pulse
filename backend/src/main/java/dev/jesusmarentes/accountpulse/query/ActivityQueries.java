@@ -1,6 +1,7 @@
 package dev.jesusmarentes.accountpulse.query;
 
 import dev.jesusmarentes.accountpulse.config.AppProperties;
+import dev.jesusmarentes.accountpulse.config.CurrentWorkspace;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,8 +13,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Read-only queries for the dashboard. The Workspace comes from the server's configuration and never from the
@@ -24,11 +27,13 @@ import org.springframework.stereotype.Component;
 public class ActivityQueries {
 
 	private final JdbcClient jdbc;
+	private final JdbcTemplate template;
 	private final Clock clock;
 	private final String workspaceSlug;
 
-	ActivityQueries(JdbcClient jdbc, Clock clock, AppProperties properties) {
+	ActivityQueries(JdbcClient jdbc, JdbcTemplate template, Clock clock, AppProperties properties) {
 		this.jdbc = jdbc;
+		this.template = template;
 		this.clock = clock;
 		this.workspaceSlug = properties.dashboardWorkspace();
 	}
@@ -102,6 +107,7 @@ public class ActivityQueries {
 		return LocalDate.now(clock.withZone(ZoneOffset.UTC));
 	}
 
+	@Transactional(readOnly = true)
 	public Overview overview() {
 		UUID workspace = workspace();
 		return new Overview(
@@ -131,6 +137,7 @@ public class ActivityQueries {
 	}
 
 	/** One row per Day, including those with no activity. Null filters match everything. */
+	@Transactional(readOnly = true)
 	public List<DayActivity> trends(LocalDate from, LocalDate to, String event, String account) {
 		return jdbc.sql("""
 				SELECT d::date AS day, coalesce(sum(a.events), 0) AS events, count(DISTINCT a.user_id) AS active
@@ -148,6 +155,7 @@ public class ActivityQueries {
 	}
 
 	/** Sorted by one of SORTS, descending if it starts with a minus sign. The search looks in names and IDs. */
+	@Transactional(readOnly = true)
 	public AccountPage accounts(boolean onlyDeclining, String search, String sort, int page, int size) {
 		Map<String, Object> params = params();
 		params.put("onlyDeclining", onlyDeclining);
@@ -185,6 +193,7 @@ public class ActivityQueries {
 		return weeks;
 	}
 
+	@Transactional(readOnly = true)
 	public Optional<AccountDetails> account(String id) {
 		Map<String, Object> params = params();
 		params.put("account", id);
@@ -245,9 +254,12 @@ public class ActivityQueries {
 		return params;
 	}
 
+	/** Also lets the current transaction see it: every query needs its ID, so none can forget. */
 	private UUID workspace() {
-		return jdbc.sql("SELECT id FROM workspaces WHERE slug = ?").param(workspaceSlug).query(UUID.class).optional()
+		UUID id = jdbc.sql("SELECT id FROM workspaces WHERE slug = ?").param(workspaceSlug).query(UUID.class).optional()
 				.orElseThrow(() -> new IllegalStateException("The dashboard workspace does not exist: " + workspaceSlug));
+		CurrentWorkspace.set(template, id);
+		return id;
 	}
 
 	private static AccountRow accountRow(java.sql.ResultSet rs) throws java.sql.SQLException {
