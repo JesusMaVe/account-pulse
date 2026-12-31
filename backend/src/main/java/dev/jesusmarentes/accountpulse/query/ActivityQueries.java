@@ -1,7 +1,5 @@
 package dev.jesusmarentes.accountpulse.query;
 
-import dev.jesusmarentes.accountpulse.config.AppProperties;
-import dev.jesusmarentes.accountpulse.config.CurrentWorkspace;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -13,29 +11,25 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Read-only queries for the dashboard. The Workspace comes from the server's configuration and never from the
- * request, because there is no login yet (#23). Terms such as Declining are defined in GLOSSARY.md.
+ * Read-only queries for the dashboard. Terms such as Declining are defined in GLOSSARY.md.
  */
 @Component
 @Profile("api")
 public class ActivityQueries {
 
 	private final JdbcClient jdbc;
-	private final JdbcTemplate template;
 	private final Clock clock;
-	private final String workspaceSlug;
+	private final DashboardWorkspace workspace;
 
-	ActivityQueries(JdbcClient jdbc, JdbcTemplate template, Clock clock, AppProperties properties) {
+	ActivityQueries(JdbcClient jdbc, Clock clock, DashboardWorkspace workspace) {
 		this.jdbc = jdbc;
-		this.template = template;
 		this.clock = clock;
-		this.workspaceSlug = properties.dashboardWorkspace();
+		this.workspace = workspace;
 	}
 
 	/** The latest 28 complete Days and the 28 before them. */
@@ -109,7 +103,7 @@ public class ActivityQueries {
 
 	@Transactional(readOnly = true)
 	public Overview overview() {
-		UUID workspace = workspace();
+		UUID workspace = this.workspace.enter();
 		return new Overview(
 				jdbc.sql("SELECT name FROM workspaces WHERE id = ?").param(workspace).query(String.class).single(),
 				today(), Periods.before(today()), summary(),
@@ -147,7 +141,7 @@ public class ActivityQueries {
 				     AND (:event::text IS NULL OR a.event_name = :event)
 				     AND (:account::text IS NULL OR a.account_id = :account)
 				GROUP BY 1 ORDER BY 1""")
-				.param("from", from).param("to", to).param("workspace", workspace()).param("event", event)
+				.param("from", from).param("to", to).param("workspace", workspace.enter()).param("event", event)
 				.param("account", account)
 				.query((rs, row) -> new DayActivity(rs.getObject("day", LocalDate.class), rs.getLong("events"),
 						rs.getLong("active")))
@@ -247,19 +241,11 @@ public class ActivityQueries {
 	private Map<String, Object> params() {
 		Periods periods = Periods.before(today());
 		Map<String, Object> params = new java.util.HashMap<>();
-		params.put("workspace", workspace());
+		params.put("workspace", workspace.enter());
 		params.put("previousFrom", periods.previousFrom);
 		params.put("currentFrom", periods.currentFrom);
 		params.put("currentTo", periods.currentTo);
 		return params;
-	}
-
-	/** Also lets the current transaction see it: every query needs its ID, so none can forget. */
-	private UUID workspace() {
-		UUID id = jdbc.sql("SELECT id FROM workspaces WHERE slug = ?").param(workspaceSlug).query(UUID.class).optional()
-				.orElseThrow(() -> new IllegalStateException("The dashboard workspace does not exist: " + workspaceSlug));
-		CurrentWorkspace.set(template, id);
-		return id;
 	}
 
 	private static AccountRow accountRow(java.sql.ResultSet rs) throws java.sql.SQLException {

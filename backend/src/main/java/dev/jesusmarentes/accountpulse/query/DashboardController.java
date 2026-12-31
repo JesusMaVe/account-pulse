@@ -3,6 +3,7 @@ package dev.jesusmarentes.accountpulse.query;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -21,9 +22,13 @@ class DashboardController {
 
 	private static final int MAX_DAYS = 400;
 	private final ActivityQueries queries;
+	private final FunnelQueries funnels;
+	private final RetentionQueries retention;
 
-	DashboardController(ActivityQueries queries) {
+	DashboardController(ActivityQueries queries, FunnelQueries funnels, RetentionQueries retention) {
 		this.queries = queries;
+		this.funnels = funnels;
+		this.retention = retention;
 	}
 
 	@GetMapping("/overview")
@@ -34,10 +39,29 @@ class DashboardController {
 	@GetMapping("/trends")
 	List<ActivityQueries.DayActivity> trends(@RequestParam LocalDate from, @RequestParam LocalDate to,
 			@RequestParam(required = false) String event, @RequestParam(required = false) String account) {
-		if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The range must have 1 to " + MAX_DAYS + " days");
-		}
+		checkRange(from, to);
 		return queries.trends(from, to, blankToNull(event), blankToNull(account));
+	}
+
+	@GetMapping("/funnel")
+	List<FunnelQueries.Step> funnel(@RequestParam List<String> step, @RequestParam LocalDate from,
+			@RequestParam LocalDate to, @RequestParam(defaultValue = "7") int window,
+			@RequestParam(defaultValue = "account") String by) {
+		checkRange(from, to);
+		if (step.size() < 2 || step.size() > 8 || window < 1 || window > 90 || !Set.of("account", "user").contains(by)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"A funnel has 2 to 8 steps, a window of 1 to 90 days, and counts by account or user");
+		}
+		return funnels.funnel(step, from, to, window,
+				by.equals("user") ? FunnelQueries.Unit.USER : FunnelQueries.Unit.ACCOUNT);
+	}
+
+	@GetMapping("/retention")
+	List<RetentionQueries.Cohort> retention(@RequestParam(defaultValue = "12") int weeks) {
+		if (weeks < 1 || weeks > 52) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "weeks goes from 1 to 52");
+		}
+		return retention.retention(weeks);
 	}
 
 	@GetMapping("/accounts")
@@ -57,6 +81,12 @@ class DashboardController {
 	@GetMapping("/account")
 	ActivityQueries.AccountDetails account(@RequestParam String id) {
 		return queries.account(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+	}
+
+	private static void checkRange(LocalDate from, LocalDate to) {
+		if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The range must have 1 to " + MAX_DAYS + " days");
+		}
 	}
 
 	/** Such as a NUL character in a search, or a date that PostgreSQL cannot represent. */
