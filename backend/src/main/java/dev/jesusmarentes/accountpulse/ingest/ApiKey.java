@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** An active key. Its permission is either ingestion (public) or import (server only). */
-public record ApiKey(UUID workspaceId, boolean isImport, Set<String> allowedOrigins) {
+public record ApiKey(UUID id, UUID workspaceId, boolean isImport, Set<String> allowedOrigins) {
 
 	public static final int PREFIX_LENGTH = 12;
 

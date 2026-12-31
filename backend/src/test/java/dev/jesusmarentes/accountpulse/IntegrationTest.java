@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
@@ -54,6 +55,12 @@ abstract class IntegrationTest {
 		@ServiceConnection
 		KafkaContainer kafka() {
 			return new KafkaContainer("apache/kafka-native:4.4.0");
+		}
+
+		@Bean
+		@ServiceConnection(name = "redis")
+		GenericContainer<?> redis() {
+			return new GenericContainer<>("redis:8.12.2-alpine3.23").withExposedPorts(6379);
 		}
 
 		@Bean
