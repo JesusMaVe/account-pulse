@@ -4,8 +4,12 @@ import dev.jesusmarentes.accountpulse.config.CommonConfig;
 import dev.jesusmarentes.accountpulse.event.Event;
 import dev.jesusmarentes.accountpulse.event.EventMessage;
 import dev.jesusmarentes.accountpulse.event.InvalidEventException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,10 +41,20 @@ public class EventConsumer {
 
 	private final EventStore store;
 	private final KafkaTemplate<String, byte[]> kafka;
+	// Registered from the start: Prometheus would miss the first event of a counter that appears with it.
+	private final Counter stored;
+	private final Counter duplicates;
+	private final Counter deadLettered;
+	private final Timer delay;
 
-	EventConsumer(EventStore store, KafkaTemplate<String, byte[]> kafka) {
+	EventConsumer(EventStore store, KafkaTemplate<String, byte[]> kafka, MeterRegistry metrics) {
 		this.store = store;
 		this.kafka = kafka;
+		this.stored = metrics.counter("accountpulse.events.stored");
+		this.duplicates = metrics.counter("accountpulse.events.duplicates");
+		this.deadLettered = metrics.counter("accountpulse.events.dead.lettered");
+		this.delay = Timer.builder("accountpulse.events.delay").description("From Kafka to PostgreSQL")
+				.publishPercentileHistogram().maximumExpectedValue(Duration.ofMinutes(10)).register(metrics);
 	}
 
 	private record Parsed(ConsumerRecord<String, byte[]> source, Event event) {
@@ -66,7 +80,13 @@ public class EventConsumer {
 
 	private void store(UUID workspaceId, List<Parsed> batch) throws Exception {
 		try {
-			store.store(workspaceId, batch.stream().map(Parsed::event).toList());
+			int stored = store.store(workspaceId, batch.stream().map(Parsed::event).toList());
+			this.stored.increment(stored);
+			duplicates.increment(batch.size() - stored);
+			long now = System.currentTimeMillis();
+			for (Parsed parsed : batch) {
+				delay.record(Math.max(0, now - parsed.source.timestamp()), TimeUnit.MILLISECONDS);
+			}
 		}
 		catch (DataAccessException e) {
 			if (!isInvalidData(e)) {
@@ -97,6 +117,7 @@ public class EventConsumer {
 		message.headers().add("original-offset", String.valueOf(source.offset()).getBytes(StandardCharsets.UTF_8));
 		// Wait for the acknowledgement: if this fails, the offset must not advance.
 		kafka.send(message).get(10, TimeUnit.SECONDS);
+		deadLettered.increment();
 		log.warn("Sent message {}-{} to the dead-letter topic: {}", source.partition(), source.offset(), reason);
 	}
 }

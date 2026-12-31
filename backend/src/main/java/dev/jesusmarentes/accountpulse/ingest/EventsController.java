@@ -6,6 +6,8 @@ import dev.jesusmarentes.accountpulse.event.Event;
 import dev.jesusmarentes.accountpulse.event.EventMessage;
 import dev.jesusmarentes.accountpulse.event.EventParser;
 import dev.jesusmarentes.accountpulse.event.InvalidEventException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.Clock;
@@ -45,14 +47,18 @@ public class EventsController {
 	private final EventPublisher publisher;
 	private final AppProperties properties;
 	private final Clock clock;
+	private final Counter accepted;
+	private final Counter rejections;
 
 	EventsController(ApiKeys keys, RateLimiter limiter, EventPublisher publisher, AppProperties properties,
-			Clock clock) {
+			Clock clock, MeterRegistry metrics) {
 		this.keys = keys;
 		this.limiter = limiter;
 		this.publisher = publisher;
 		this.properties = properties;
 		this.clock = clock;
+		this.accepted = metrics.counter("accountpulse.events.accepted");
+		this.rejections = metrics.counter("accountpulse.events.rejected");
 	}
 
 	record Rejection(int index, String event_id, String code, String message) {
@@ -122,12 +128,14 @@ public class EventsController {
 				valid.add(new EventMessage(key.workspaceId(), event));
 			}
 			catch (InvalidEventException e) {
+				rejections.increment();
 				rejected.add(new Rejection(i, events.get(i).path("event_id").asString(null), e.code(), e.getMessage()));
 			}
 		}
 		if (!valid.isEmpty()) {
 			try {
 				publisher.publish(valid);
+				accepted.increment(valid.size());
 			}
 			catch (EventPublisher.NotAcknowledgedException e) {
 				log.warn("Kafka did not acknowledge a batch of {}: {}", valid.size(), e.getCause().toString());
