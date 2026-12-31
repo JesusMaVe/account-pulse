@@ -42,3 +42,10 @@ jobs:
         working-directory: web
       - run: node --test
         working-directory: simulator
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t account-pulse .
+      - run: docker build -t account-pulse-simulator simulator

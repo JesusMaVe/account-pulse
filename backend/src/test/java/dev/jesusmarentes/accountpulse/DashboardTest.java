@@ -76,6 +76,10 @@ class DashboardTest extends IntegrationTest {
 		assertThat(accounts(get("/api/accounts?search=%25", 200))).isEmpty();
 		assertThat(accounts(get("/api/accounts?search=delta&declining=true", 200))).isEmpty();
 		get("/api/accounts?sort=name;drop", 400);
+		get("/api/accounts?search=%00", 400);
+		get("/api/account?id=%00", 400);
+		get("/api/trends?from=2027-06-01&to=2027-06-02&event=%00", 400);
+		get("/api/trends?from=%2B999999999-01-01&to=%2B999999999-01-02", 400);
 	}
 
 	@Test

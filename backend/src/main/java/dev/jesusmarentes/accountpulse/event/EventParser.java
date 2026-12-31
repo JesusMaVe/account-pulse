@@ -84,9 +84,9 @@ public final class EventParser {
 	private static String text(JsonNode node, String field, int maxLength) {
 		String value = required(node, field);
 		if (value.isBlank() || !value.equals(value.strip()) || value.length() > maxLength
-				|| value.chars().anyMatch(Character::isISOControl)) {
+				|| value.chars().anyMatch(Character::isISOControl) || !isStorable(value)) {
 			throw invalid(field, "must have 1 to " + maxLength
-					+ " characters, with no spaces at the ends and no control characters");
+					+ " characters, with no spaces at the ends, control characters or incomplete ones");
 		}
 		return value;
 	}
@@ -117,14 +117,22 @@ public final class EventParser {
 				throw invalid("properties",
 						"must have keys of 1 to 100 characters, and strings, numbers, booleans or null as values");
 			}
-			if (key.indexOf('\0') >= 0 || item.isString() && item.stringValue().indexOf('\0') >= 0) {
-				throw invalid("properties", "cannot contain the NUL character");
+			if (!isStorable(key) || item.isString() && !isStorable(item.stringValue())) {
+				throw invalid("properties", "cannot contain the NUL character or half of a surrogate pair");
+			}
+			if (item.isFloatingPointNumber() && !Double.isFinite(item.doubleValue())) {
+				throw invalid("properties", "cannot contain numbers beyond the range of a 64-bit float");
 			}
 		}
 		if (value.toString().getBytes(StandardCharsets.UTF_8).length > MAX_PROPERTIES_BYTES) {
 			throw invalid("properties", "cannot exceed 8 KiB");
 		}
 		return value;
+	}
+
+	/** PostgreSQL refuses NUL and unpaired surrogates. An accepted Event with one would never be stored. */
+	private static boolean isStorable(String text) {
+		return text.codePoints().noneMatch(c -> c == 0 || c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE);
 	}
 
 	private static InvalidEventException invalid(String field, String rule) {

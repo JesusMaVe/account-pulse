@@ -15,6 +15,7 @@ Every Event has the same fixed shape, and one that breaks it is rejected with a 
 
 - **Date window:** Events more than 5 minutes in the future are rejected. Ingestion keys accept Events up to 7 days old; import keys, up to 12 months.
 - **End Users are only IDs:** there is no field for names or emails, unknown fields are rejected, and so is a `user_id` or `account_id` that contains `@`. Values inside `properties` are not inspected, so keeping personal data out of them is up to the Workspace.
-- **Text:** `name`, `user_id` and `account_id` cannot be blank, have spaces at the ends, or contain control characters. No text may contain the NUL character, which PostgreSQL cannot store.
+- **Text:** `name`, `user_id` and `account_id` cannot be blank, have spaces at the ends, or contain control characters. No text may contain the NUL character or half of a surrogate pair, such as a cut emoji, which PostgreSQL cannot store.
+- **Numbers:** decimals are 64-bit floats, and one beyond their range is rejected.
 - **Partial success:** a batch with at least one valid Event returns `202` and lists the rejected ones. If none is valid, it returns `400` with the same body. Rejected Events must not be retried.
 - **Duplicates:** an Event is a duplicate if `event_id` and `occurred_at` both match, because PostgreSQL requires the partition column in the unique constraint. Reusing an `event_id` with another date stores a second Event, so clients must preserve both when they retry.
