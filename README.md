@@ -15,7 +15,7 @@ SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──
 | `web/` | Svelte 5 dashboard with [ui-sdk](https://ui-sdk.dev) components, served by the API as static files |
 | `sdk/` | [TypeScript SDK](sdk/README.md) to send events from a web page |
 | `simulator/` | Generates the activity of a fictional SaaS and sends it through the API |
-| `bench/` | [Query times](bench/queries/README.md) on 2 million events, before and after optimizing |
+| `bench/` | [Capacity](bench/capacity/README.md), and [query times](bench/queries/README.md) on 2 million events |
 | `infra/` | Docker Compose for the local environment |
 | `docs/` | [Ingestion](docs/ingestion.md), [deployment](docs/deployment.md) and [decisions](docs/adr) |
 
