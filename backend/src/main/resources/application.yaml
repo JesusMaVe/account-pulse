@@ -66,6 +66,10 @@ management:
   # The API works without Redis.
   health.redis.enabled: false
 
+logging.level:
+  # It logs an error for each event, with the end user in it. EventsController already logs one for each batch.
+  org.springframework.kafka.support.LoggingProducerListener: "off"
+
 accountpulse:
   # Email of the member that anyone can sign in as, without a password. Empty: there is no public demo.
   demo-member: ${DEMO_MEMBER:}

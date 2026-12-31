@@ -78,7 +78,6 @@ public class EventsController {
 					: Optional.empty();
 		}
 		catch (DataAccessException e) {
-			log.warn("Could not check an API key: {}", e.toString());
 			return unavailable(origin);
 		}
 		if (found.isEmpty()) {

@@ -14,7 +14,7 @@ The format of an Event and its limits are in [ADR 0004](adr/0004-event-contract.
 | `400`, `413` | Nothing in the batch is usable, or it is too large | Do not retry |
 | `401`, `403` | Wrong or revoked key, or an origin that is not allowed | Do not retry |
 | `429` | The key sends too often | Wait for `Retry-After`, then retry the same batch |
-| `503` | Kafka or PostgreSQL did not answer | Retry the same batch, with the same `event_id` and `occurred_at` |
+| `503` | Kafka did not answer, or PostgreSQL did not and the key is new | Retry the same batch, with the same `event_id` and `occurred_at` |
 
 ## Keys
 
