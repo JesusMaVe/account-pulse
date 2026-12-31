@@ -1,2 +1,63 @@
 # account-pulse
-Account-centric product analytics for B2B SaaS
+
+Account-centric product analytics for B2B SaaS. It shows how whole customer companies use a product, and which ones are losing end users.
+
+```
+SDK or server ──> API ──> Kafka ──> worker ──> PostgreSQL ──> API ──> dashboard
+                   │        └─ events.dlt (invalid messages)
+                   └─ 202 only after Kafka acknowledges
+```
+
+| Folder | Contents |
+|---|---|
+| `backend/` | Java 17 and Spring Boot. One codebase that starts as `api`, `worker` or `admin` depending on the profile |
+| `web/` | Svelte 5 dashboard, served by the API as static files |
+| `simulator/` | Generates the activity of a fictional SaaS and sends it through the API |
+| `infra/` | Docker Compose for the local environment |
+| `docs/` | [Ingestion](docs/ingestion.md), [deployment](docs/deployment.md) and [decisions](docs/adr) |
+
+Terms such as Account, End User and Declining are defined in [GLOSSARY.md](GLOSSARY.md).
+
+## Run it locally
+
+You need Docker, and Node 22 or later for the simulator.
+
+```sh
+docker compose -f infra/compose.yaml --profile app up -d --build --wait
+
+# Administration commands run in a one-off container
+admin() { docker compose -f infra/compose.yaml --profile app run --rm --no-deps -T -e SPRING_PROFILES_ACTIVE=admin api "$@"; }
+admin create-workspace demo "Fieldnote (simulated data)"
+admin create-key demo import                            # copy the key it prints
+IMPORT_KEY=imp_... node simulator/simulate.js import    # 6 months of history
+admin set-account-names demo demo-accounts.json
+```
+
+Open <http://localhost:8080>. To send your own event, create an ingestion key with the origins allowed to use it:
+
+```sh
+admin create-key demo ingestion http://localhost:5173
+
+curl -i http://localhost:8080/v1/events \
+  -H "Authorization: Bearer pub_..." -H "Content-Type: application/json" \
+  -d "{\"events\":[{\"event_id\":\"$(uuidgen)\",\"name\":\"report.exported\",\"occurred_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"user_id\":\"u1\",\"account_id\":\"alder-freight\"}]}"
+```
+
+## Develop
+
+This needs Java 17. Start only PostgreSQL and Kafka, and run each part from its folder:
+
+```sh
+docker compose -f infra/compose.yaml up -d --wait
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=api      # port 8080
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=worker   # port 8081
+cd web && npm install && npm run dev                                     # port 5173
+```
+
+| Check | Command |
+|---|---|
+| Backend, against real PostgreSQL and Kafka | `cd backend && ./mvnw verify` |
+| Dashboard | `cd web && npm run check && npm run build` |
+| Simulator | `cd simulator && npm test` |
+
+`bin/admin` runs the administration commands without Docker, after `./mvnw package`.
