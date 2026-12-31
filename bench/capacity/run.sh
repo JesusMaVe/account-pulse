@@ -13,9 +13,11 @@ load() {
     -e KEYS="$keys" -e RATE="$1" -e DURATION="$2" grafana/k6:2.4.0 run --quiet /test/load.js 2> /dev/null
 }
 load 1000 15s > /dev/null # Warms up the JVM
-printf '| Sent/s | Median | p95 | Not accepted | Most waiting | Time to catch up | CPU api | worker | postgres | kafka |\n|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n'
+printf '| Target/s | Sent/s | Median | p95 | Not accepted | Most waiting | Time to catch up | CPU api | worker | postgres | kafka |\n|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n'
 work=$(mktemp -d)
+stored() { sql -c "SELECT count(*) FROM events WHERE workspace_id = (SELECT id FROM workspaces WHERE slug = 'capacity')"; }
 for rate in ${@:-5000 10000 15000 20000 25000 30000}; do
+  before=$(stored)
   load "$rate" "${SECONDS_EACH}s" > "$work/k6" &
   sleep 8
   for i in 1 2 3 4; do docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}'; sleep 1; done > "$work/cpu"
@@ -25,9 +27,12 @@ for rate in ${@:-5000 10000 15000 20000 25000 30000}; do
   while [ "$(prometheus 'sum(kafka_consumergroup_lag{consumergroup="account-pulse-worker"})')" != 0 ]; do sleep 1; done
   caught_up=$(($(date +%s) - ended))
   most=$(prometheus "max_over_time(sum(kafka_consumergroup_lag{consumergroup=\"account-pulse-worker\"})[$((SECONDS_EACH + caught_up))s:5s])")
-  read -r sent median p95 failed dropped < "$work/k6"
+  read -r sent median p95 failed dropped accepted < "$work/k6"
   # 100% is one of the CPUs
   use() { awk -v name="account-pulse-$1-1" '$1 == name {sum += $2; n++} END {printf "%.0f%%", sum / n}' "$work/cpu"; }
-  echo "| $((sent / SECONDS_EACH)) | $median ms | $p95 ms | $((failed + dropped)) requests | $most | $caught_up s | $(use api) | $(use worker) | $(use postgres) | $(use kafka) |"
+  echo "| $rate | $((sent / SECONDS_EACH)) | $median ms | $p95 ms | $((failed + dropped)) requests | $most | $caught_up s | $(use api) | $(use worker) | $(use postgres) | $(use kafka) |"
+  # A request that timed out may have been stored too, so there can be more than k6 saw accepted.
+  missing=$((accepted - $(stored) + before))
+  [ "$missing" -le 0 ] || echo "LOST: $missing accepted events are not in the database"
   sleep 5
 done

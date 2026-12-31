@@ -44,7 +44,7 @@ export function handleSummary({ metrics }) {
   return {
     stdout: [
       Math.round(iterations.values.count * BATCH), Math.round(time.values.med), Math.round(time.values['p(95)']),
-      checks.values.fails, dropped ? dropped.values.count : 0,
+      checks.values.fails, dropped ? dropped.values.count : 0, checks.values.passes * BATCH,
     ].join(' ') + '\n',
   }
 }
